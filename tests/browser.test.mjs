@@ -502,7 +502,10 @@ try {
     assert.equal(await page.locator('.lines-previews > canvas').count(),2);
     assert.equal(await page.locator('.lines-lamp').count(),3);
     assert.ok(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().width>80),'Preview should be enlarged in the default viewport');
-    assert.ok(await page.locator('.lines-lamp').first().evaluate(lamp=>lamp.getBoundingClientRect().width>26),'Achievement lamp should be enlarged in the default viewport');
+    assert.ok(await page.locator('.lines-lamp').first().evaluate(lamp=>{const width=lamp.getBoundingClientRect().width;return width>0&&width<=23.5;}),'Achievement lamp should remain compact');
+    assert.equal(await page.locator('#b2b-lamp svg text').textContent(),'B');
+    assert.equal(await page.locator('#spin-lamp svg text').count(),0);
+    assert.equal(await page.locator('#lines-next').getAttribute('height'),'228');
     assert.equal((await page.locator('#lines-next').getAttribute('aria-label')).split(' ').length,6);
     assert.equal(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().bottom<document.querySelector('.lines-lamps').getBoundingClientRect().top),true);
     assert.ok(await page.locator('#lines-held').evaluate(held=>held.getBoundingClientRect().bottom<document.getElementById('lines-next').getBoundingClientRect().top));
@@ -554,6 +557,7 @@ try {
     await page.keyboard.press('ArrowUp');
     await metric(page,'ren',1);
     assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'true');
+    assert.equal(await page.locator('#spin-lamp').getAttribute('aria-label'),'T-SPIN 成立');
     assert.equal(await page.locator('#b2b-lamp').getAttribute('data-lit'),'true');
     assert.equal(await page.locator('#all-clear-lamp').getAttribute('data-lit'),'false');
     await activate(page.locator('#undo'));

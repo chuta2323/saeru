@@ -89,7 +89,7 @@ function renderPreview(canvas,label,kinds) {
   context.fillStyle='#1b2033';context.fillRect(0,0,canvas.width,canvas.height);
   context.font='650 14px system-ui';context.textAlign='center';context.fillStyle='#b2bdd6';
   context.fillText(label,canvas.width/2,17);
-  kinds.forEach((kind,i)=>mini(context,kind,22+i*35));
+  kinds.forEach((kind,i)=>mini(context,kind,22+i*43));
   canvas.setAttribute('aria-label',label+' '+kinds.map(kind=>kind===null?'なし':NAMES[kind]).join(' '));
 }
 /** @brief Update a noninteractive achievement lamp.
@@ -142,7 +142,6 @@ function render() {
   updateLamp('all-clear-lamp','ALL CLEAR',!!event?.allClear);
   const spun=event?.spin!==null&&event?.spin!==undefined;
   const spinName=spun?NAMES[event.spin]+'-SPIN':'SPIN';
-  byId('spin-mark').textContent=spun?NAMES[event.spin]:'T';
   updateLamp('spin-lamp',spinName,spun);
   byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
   document.querySelectorAll('[data-action]').forEach(button=>{
