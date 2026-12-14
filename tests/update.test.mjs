@@ -9,7 +9,7 @@ import {validSnapshot} from '../chain.mjs';
 const BASELINE=process.env.SAERU_BASELINE_DIR;
 const baselineVersion=process.env.SAERU_BASELINE_VERSION??'1.0.0';
 const PORT=8766,ORIGIN='http://127.0.0.1:'+PORT+'/',URL=ORIGIN+'app/';
-const NEW_CACHE='saeru-v2.0.0';
+const NEW_CACHE='saeru-v2.1.0';
 const KEY='saeru.session.v1';
 assert.ok(BASELINE,'Set SAERU_BASELINE_DIR to a v1.0.0 checkout');
 let server;
@@ -145,7 +145,7 @@ for (const engine of [chromium,webkit]) {
           if (reg?.active?.state!=='activated'||reg.waiting||reg.installing||keys.some(key=>key.startsWith('saeru-v')&&key!==cacheName)||!keys.includes(cacheName)) return false;
           const cache=await caches.open(cacheName);
           const asset=await cache.match(new URL('game-ui.mjs',url));
-          return !!asset&&(await asset.text()).includes('VERSION="2.0.0"');
+          return !!asset&&(await asset.text()).includes('VERSION="2.1.0"');
         },{url:URL,cacheName:NEW_CACHE},'new worker activated with new cached assets');
         assert.deepEqual(await session(probe),before);
         await probe.close();
@@ -155,7 +155,7 @@ for (const engine of [chromium,webkit]) {
           await page.waitForURL(URL+path);
         }
         await controlled(page);
-        await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('v2.0.0 · '));
+        await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('v2.1.0 · '));
         assert.match(await page.locator('footer').textContent(),/^v2\.0\.0 · /);
         await restored(page,migratedBefore);
         await stop();

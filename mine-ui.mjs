@@ -12,6 +12,14 @@ const FLAG_ICON='<svg class="mine-symbol" viewBox="0 0 24 24" aria-hidden="true"
 const MINE_ICON='<svg class="mine-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l3 4 5 1-1 5 2 4-5 2-4 4-4-4-5-2 2-4-1-5 5-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
 const byId=id=>document.getElementById(id);
 const grid=byId('mine-board');
+const scroll=grid.closest('.mine-scroll');
+/** @brief Preserve native board scrolling only when the grid does not fit. */
+function updateBoardOverflow() {
+  scroll.toggleAttribute('data-overflow',scroll.scrollWidth>scroll.clientWidth+1||scroll.scrollHeight>scroll.clientHeight+1);
+}
+const boardObserver=new ResizeObserver(updateBoardOverflow);
+boardObserver.observe(scroll);
+boardObserver.observe(grid);
 let state=create(randomSeed()),past=[],future=[],cursor=0,buttons=[];
 let press=null;
 
@@ -67,26 +75,35 @@ function bindCell(button,index) {
     if (!touch||event.button!==0||helpOpen()) return;
     event.preventDefault();
     button.setPointerCapture(event.pointerId);
-    const gesture={id:event.pointerId,x:event.clientX,y:event.clientY,timer:null,fired:false};
+    const gesture={id:event.pointerId,x:event.clientX,y:event.clientY,timer:null,fired:false,moved:false};
     press=gesture;
     gesture.timer=setTimeout(()=>{
-      if (press!==gesture||!button.isConnected||helpOpen()) return;
+      if (press!==gesture||gesture.moved||!button.isConnected||helpOpen()) return;
       gesture.fired=true;
       act(index,true);
     },LONG_PRESS_MS);
   });
   button.addEventListener('pointermove',event=>{
     if (press?.id===event.pointerId&&Math.hypot(event.clientX-press.x,event.clientY-press.y)>TOUCH_SLOP) {
-      cancelPress();
+      press.moved=true;
+      clearTimeout(press.timer);
     }
   });
   button.addEventListener('pointerup',event=>{
     if (press?.id!==event.pointerId) return;
     const gesture=press;
     cancelPress();
-    if (!gesture.fired&&Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<=TOUCH_SLOP&&!helpOpen()) {
+    if (gesture.fired||helpOpen()) return;
+    if (!gesture.moved&&Math.hypot(event.clientX-gesture.x,event.clientY-gesture.y)<=TOUCH_SLOP) {
       act(index,false);
+      return;
     }
+    if (scroll.hasAttribute('data-overflow')) return;
+    const target=buttons.indexOf(document.elementFromPoint(event.clientX,event.clientY)?.closest('.mine-cell'));
+    if (target<0) return;
+    setCursor(target);
+    grid.setAttribute('data-swipe-cursor','');
+    buttons[target].focus({preventScroll:true});
   });
   for (const type of ['pointercancel','lostpointercapture']) {
     button.addEventListener(type,event=>{
@@ -112,6 +129,7 @@ function bindCell(button,index) {
 function render() {
   if(buttons.length!==state.opened.length) {
     cancelPress();
+    grid.removeAttribute('data-swipe-cursor');
     grid.replaceChildren();
     buttons=[];
     grid.style.setProperty('--columns',state.width);
@@ -170,6 +188,7 @@ function render() {
  * @param [in] index New cursor cell
  */
 function setCursor(index) {
+  grid.removeAttribute('data-swipe-cursor');
   buttons[cursor].tabIndex=-1;
   cursor=index;
   buttons[cursor].tabIndex=0;
@@ -201,6 +220,7 @@ function act(index,marking) {
  */
 function history(backward) {
   cancelPress();
+  grid.removeAttribute('data-swipe-cursor');
   const source=backward?past:future,dest=backward?future:past;
   if(!source.length) return;
   dest.push(state);state=source.pop();render();save();
@@ -209,6 +229,7 @@ byId('undo').addEventListener('click',()=>history(true));
 byId('redo').addEventListener('click',()=>history(false));
 byId('reset').addEventListener('click',()=>{
   cancelPress();
+  grid.removeAttribute('data-swipe-cursor');
   const input=byId('seed');
   if(!input.checkValidity()) {
     input.reportValidity();return;

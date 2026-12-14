@@ -2,7 +2,7 @@
 import * as engine from './merge.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI} from './game-ui.mjs';
+import {setupGameUI,bindBoardGesture} from './game-ui.mjs';
 const HISTORY_LIMIT=100;
 setupGameUI();
 const game='merge',byId=id=>document.getElementById(id),board=byId('research-board');
@@ -33,15 +33,35 @@ function save() {
   }
 }
 board.style.setProperty('--size',engine.SIZE);
+let touchInput=false;
+board.addEventListener('pointerdown',event=>{
+  touchInput=['touch','pen'].includes(event.pointerType);
+},true);
 const buttons=Array.from({length:engine.SIZE**2},(_,i)=>{
   const button=document.createElement('button');
   button.type='button';button.className='research-cell';
-  button.addEventListener('click',()=>{
-    if (helpOpen()) return;
+  button.addEventListener('click',event=>{
+    if (helpOpen()||['touch','pen'].includes(event.pointerType)||(touchInput&&event.detail!==0)) return;
     cursor=i;selection=engine.select(state,selection,i);render();
   });
   board.append(button);
   return button;
+});
+bindBoardGesture(board,(direction,start,end)=>{
+  if (helpOpen()) return;
+  const source=buttons.indexOf(start?.closest('.research-cell'));
+  const destination=buttons.indexOf(end?.closest('.research-cell'));
+  if (source<0||destination<0) return;
+  if (direction==='tap'&&source===destination) {
+    cursor=source;
+    selection=engine.select(state,selection,source);
+  } else if (engine.canMerge(state,source,destination)) {
+    cursor=destination;
+    selection=[source,destination];
+  } else {
+    return;
+  }
+  render();
 });
 /** @brief Render without mutating committed state. */
 function render() {
