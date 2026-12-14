@@ -105,7 +105,8 @@ async function fitsViewport(page) {
     assert.ok(await page.locator('.lines-previews').evaluate(previews=>{
       const panel=previews.closest('.board-panel').getBoundingClientRect();
       const bounds=previews.getBoundingClientRect();
-      return bounds.width>0&&bounds.bottom<=panel.bottom+1&&bounds.right<=panel.right+1;
+      const board=document.getElementById('board').getBoundingClientRect();
+      return bounds.width>0&&bounds.bottom<=panel.bottom+1&&bounds.right<=panel.right+1&&Math.abs(bounds.top-board.top)<=1&&Math.abs(bounds.bottom-board.bottom)<=1;
     }),'HOLD, NEXT and lamps must fit the mobile board panel');
   }
   const infoRow=await page.evaluate(()=>{
@@ -499,15 +500,19 @@ try {
     await compactGame(page,'LINES');
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) await mobileSizes(page);
-    assert.equal(await page.locator('.lines-previews > canvas').count(),2);
-    assert.equal(await page.locator('.lines-lamp').count(),3);
+    assert.equal(await page.locator('.lines-previews > canvas').count(),3);
+    assert.equal(await page.locator('.lines-lamp').count(),5);
+    assert.deepEqual(await page.locator('.lines-lamp').evaluateAll(nodes=>nodes.map(node=>node.id)),['tetris-lamp','spin-lamp','ren-lamp','b2b-lamp','all-clear-lamp']);
+    assert.equal(await page.locator('.metrics #ren').count(),0);
+    assert.ok(await page.locator('.lines-lamps').evaluate(group=>{const [a,b,c,d,e]=[...group.children].map(node=>node.getBoundingClientRect());return a.top===b.top&&a.bottom<c.top&&c.bottom<d.top&&d.top===e.top&&c.width>a.width;}),'Achievement lamps must have three rows');
     assert.ok(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().width>80),'Preview should be enlarged in the default viewport');
     assert.ok(await page.locator('.lines-lamp').first().evaluate(lamp=>{const width=lamp.getBoundingClientRect().width;return width>0&&width<=23.5;}),'Achievement lamp should remain compact');
-    assert.equal(await page.locator('#b2b-lamp svg text').textContent(),'B');
+    assert.equal(await page.locator('#b2b-lamp svg text').textContent(),'B2B');
     assert.equal(await page.locator('#spin-lamp svg text').count(),0);
-    assert.equal(await page.locator('#lines-next').getAttribute('height'),'228');
-    assert.equal((await page.locator('#lines-next').getAttribute('aria-label')).split(' ').length,6);
-    assert.equal(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().bottom<document.querySelector('.lines-lamps').getBoundingClientRect().top),true);
+    assert.equal((await page.locator('#lines-next').getAttribute('aria-label')).split(' ').length,2);
+    assert.equal((await page.locator('#lines-later').getAttribute('aria-label')).split(' ').length,5);
+    assert.ok(await page.locator('.lines-previews').evaluate(panel=>{const board=document.getElementById('board').getBoundingClientRect(),bounds=panel.getBoundingClientRect();return Math.abs(bounds.top-board.top)<=1&&Math.abs(bounds.bottom-board.bottom)<=1;}));
+    assert.equal(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().bottom<document.getElementById('lines-later').getBoundingClientRect().top&&document.getElementById('lines-later').getBoundingClientRect().bottom<document.querySelector('.lines-lamps').getBoundingClientRect().top),true);
     assert.ok(await page.locator('#lines-held').evaluate(held=>held.getBoundingClientRect().bottom<document.getElementById('lines-next').getBoundingClientRect().top));
     const initialLines=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
     await page.keyboard.press('ArrowRight');
@@ -556,18 +561,39 @@ try {
     await page.keyboard.press('d');
     await page.keyboard.press('ArrowUp');
     await metric(page,'ren',1);
+    assert.equal(await page.locator('#ren-lamp').getAttribute('data-lit'),'true');
+    assert.equal(await page.locator('#tetris-lamp').getAttribute('data-lit'),'false');
     assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'true');
     assert.equal(await page.locator('#spin-lamp').getAttribute('aria-label'),'T-SPIN 成立');
     assert.equal(await page.locator('#b2b-lamp').getAttribute('data-lit'),'true');
     assert.equal(await page.locator('#all-clear-lamp').getAttribute('data-lit'),'false');
     await activate(page.locator('#undo'));
     await metric(page,'ren',0);
+    assert.equal(await page.locator('#ren-lamp').getAttribute('data-lit'),'false');
     assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'false');
     assert.equal(await page.locator('#b2b-lamp').getAttribute('data-lit'),'false');
     await activate(page.locator('#redo'));
     await metric(page,'ren',1);
     assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'true');
     assert.equal(await page.locator('#b2b-lamp').getAttribute('data-lit'),'true');
+    await page.evaluate(async()=>{
+      const {create,HIDDEN}=await import('./lines.mjs');
+      const state=create(42);
+      state.active={kind:0,r:1,x:0,y:HIDDEN};
+      for (let y=state.board.length-4;y<state.board.length;y++) {
+        state.board[y].fill(1,1);
+      }
+      localStorage.setItem('saeru.session.v1',JSON.stringify({game:'lines',state,past:[],future:[]}));
+    });
+    await page.reload();
+    await page.keyboard.press('ArrowUp');
+    assert.equal(await page.locator('#tetris-lamp').getAttribute('data-lit'),'true');
+    assert.equal(await page.locator('#all-clear-lamp').getAttribute('data-lit'),'true');
+    assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'false');
+    await metric(page,'ren',0);
+    await activate(page.locator('#undo'));
+    assert.equal(await page.locator('#tetris-lamp').getAttribute('data-lit'),'false');
+    assert.equal(await page.locator('#all-clear-lamp').getAttribute('data-lit'),'false');
     const oldLines={game:'lines',state:{seed:12,piece:0,board:Array(49).fill(0)},past:[],future:[]};
     await page.evaluate(saved=>localStorage.setItem('saeru.session.v1',JSON.stringify(saved)),oldLines);
     await page.reload();

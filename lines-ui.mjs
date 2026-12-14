@@ -12,7 +12,7 @@ const NAMES=['I','O','T','S','Z','J','L'];
 const PALETTE=['#53c9e4','#efd14e','#a975df','#62c879','#eb666e','#557de1','#ef9b52'];
 const LEGACY_COLOR='#647990';
 const byId=id=>document.getElementById(id);
-const canvas=byId('board'),ctx=canvas.getContext('2d'),heldCanvas=byId('lines-held'),nextCanvas=byId('lines-next');
+const canvas=byId('board'),ctx=canvas.getContext('2d'),heldCanvas=byId('lines-held'),nextCanvas=byId('lines-next'),laterCanvas=byId('lines-later');
 const holdButton=document.createElement('button');
 holdButton.className='icon-button lines-hold';
 holdButton.dataset.action='hold';
@@ -88,9 +88,15 @@ function renderPreview(canvas,label,kinds) {
   const context=canvas.getContext('2d');
   context.fillStyle='#1b2033';context.fillRect(0,0,canvas.width,canvas.height);
   context.font='650 14px system-ui';context.textAlign='center';context.fillStyle='#b2bdd6';
-  context.fillText(label,canvas.width/2,17);
-  kinds.forEach((kind,i)=>mini(context,kind,22+i*43));
-  canvas.setAttribute('aria-label',label+' '+kinds.map(kind=>kind===null?'なし':NAMES[kind]).join(' '));
+  if (label) {
+    context.fillText(label,canvas.width/2,17);
+  }
+  const top=label?22:0,slot=(canvas.height-top)/kinds.length;
+  kinds.forEach((kind,i)=>{
+    const height=kind===null?0:16*(Math.max(...engine.shape(kind).map(p=>p[1]))+1);
+    mini(context,kind,top+i*slot+(slot-height)/2);
+  });
+  canvas.setAttribute('aria-label',(label||'以降のNEXT')+' '+kinds.map(kind=>kind===null?'なし':NAMES[kind]).join(' '));
 }
 /** @brief Update a noninteractive achievement lamp.
  * @param [in] id Element ID
@@ -131,18 +137,19 @@ function render() {
     }
   }
   renderPreview(heldCanvas,'HOLD',[state.held]);
-  renderPreview(nextCanvas,'NEXT',state.queue);
+  renderPreview(nextCanvas,'NEXT',state.queue.slice(0,1));
+  renderPreview(laterCanvas,'',state.queue.slice(1));
   canvas.setAttribute('aria-label','LINES盤面、得点 '+state.score+(state.over?'、ゲームオーバー':'、操作中 '+NAMES[state.active.kind]));
   for (const key of ['score','turns','cleared']) {
     byId(key).textContent=state[key];
   }
-  byId('ren').textContent=Math.max(0,(state.combo??0)-1);
-  const event=state.lastClear;
+  const event=state.lastClear,ren=Math.max(0,(state.combo??0)-1);
+  byId('ren').textContent=ren;
+  updateLamp('tetris-lamp','TETRIS',event?.lines===4);
+  updateLamp('spin-lamp','T-SPIN',event?.spin===2);
+  updateLamp('ren-lamp','REN '+ren,ren>0);
   updateLamp('b2b-lamp','BACK-TO-BACK',(state.backToBack??0)>1);
   updateLamp('all-clear-lamp','ALL CLEAR',!!event?.allClear);
-  const spun=event?.spin!==null&&event?.spin!==undefined;
-  const spinName=spun?NAMES[event.spin]+'-SPIN':'SPIN';
-  updateLamp('spin-lamp',spinName,spun);
   byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
   document.querySelectorAll('[data-action]').forEach(button=>{
     button.disabled=state.over||(button===holdButton&&state.holdUsed);
