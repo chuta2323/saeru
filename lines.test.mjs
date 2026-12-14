@@ -161,3 +161,63 @@ const expected=create(42);
 extendPreview(oldQueue);
 assert.deepEqual(oldQueue,expected);
 assert.ok(valid(oldQueue));
+
+// I-spin into a one-cell well under a roof requires a two-column/downward kick.
+const iSpin=create(42);
+iSpin.active={kind:0,r:0,x:3,y:18};
+for (let y=19;y<=21;y++) {
+  iSpin.board[y].fill(1);
+  iSpin.board[y][3]=0;
+}
+for (let x=3;x<=7;x++) {
+  iSpin.board[17][x]=1;
+}
+assert.ok(fits(iSpin,iSpin.active));
+assert.equal(rotate(iSpin,1),true);
+assert.deepEqual(iSpin.active,{kind:0,r:1,x:3,y:18});
+assert.equal(spin(iSpin,landing(iSpin)),0);
+assert.equal(place(iSpin),true);
+assert.equal(iSpin.lastClear.spin,0);
+assert.equal(iSpin.lastClear.lines,3);
+
+// I rotation transitions: force the final SRS candidate in both directions.
+// Coordinates use the fixed 4x4 box and board-down y axis.
+const iTransitions=[
+  [0,1,[[0,0],[-2,0],[1,0],[-2,1],[1,-2]]],
+  [1,0,[[0,0],[2,0],[-1,0],[2,-1],[-1,2]]],
+  [1,2,[[0,0],[-1,0],[2,0],[-1,-2],[2,1]]],
+  [2,1,[[0,0],[1,0],[-2,0],[1,2],[-2,-1]]],
+  [2,3,[[0,0],[2,0],[-1,0],[2,-1],[-1,2]]],
+  [3,2,[[0,0],[-2,0],[1,0],[-2,1],[1,-2]]],
+  [3,0,[[0,0],[1,0],[-2,0],[1,2],[-2,-1]]],
+  [0,3,[[0,0],[-1,0],[2,0],[-1,-2],[2,1]]]
+];
+const iOrigins=[[0,1],[2,0],[0,2],[1,0]];
+for (const [from,to,kicks] of iTransitions) {
+  const test=create(42),[fx,fy]=iOrigins[from],[tx,ty]=iOrigins[to];
+  test.active={kind:0,r:from,x:3+fx,y:8+fy};
+  const candidates=kicks.map(([dx,dy])=>({kind:0,r:to,x:3+tx+dx,y:8+ty+dy}));
+  const expected=candidates.at(-1);
+  const protectedCells=new Set([...cells(test.active),...cells(expected)].map(p=>p.join(',')));
+  for (const candidate of candidates.slice(0,-1)) {
+    const blocker=cells(candidate).find(p=>!protectedCells.has(p.join(',')));
+    assert.ok(blocker);
+    test.board[blocker[1]][blocker[0]]=1;
+  }
+  assert.ok(fits(test,test.active));
+  assert.equal(rotate(test,(to-from+4)%4===1?1:-1),true);
+  assert.deepEqual(test.active,expected);
+  assert.ok(valid(test));
+  // If all candidate positions are obstructed, leave the piece unchanged.
+  const blocked=create(42);
+  blocked.active={kind:0,r:from,x:3+fx,y:8+fy};
+  const original=cells(blocked.active).map(p=>p.join(','));
+  for (const candidate of candidates) {
+    const blocker=cells(candidate).find(p=>!original.includes(p.join(',')));
+    assert.ok(blocker);
+    blocked.board[blocker[1]][blocker[0]]=1;
+  }
+  const snapshot=JSON.parse(JSON.stringify(blocked));
+  assert.equal(rotate(blocked,(to-from+4)%4===1?1:-1),false);
+  assert.deepEqual(blocked,snapshot);
+}

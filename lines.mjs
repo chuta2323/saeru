@@ -5,6 +5,18 @@ export const HIDDEN=2;
 export const PREVIEW_COUNT=5;
 const ROWS=HEIGHT+HIDDEN;
 const SHAPES=[[[0,0],[1,0],[2,0],[3,0]],[[0,0],[1,0],[0,1],[1,1]],[[1,0],[0,1],[1,1],[2,1]],[[1,0],[2,0],[0,1],[1,1]],[[0,0],[1,0],[1,1],[2,1]],[[0,0],[0,1],[1,1],[2,1]],[[2,0],[0,1],[1,1],[2,1]]];
+// I-specific rotation transitions, using board coordinates (positive y down).
+// Reference: https://tetris.wiki/SRS — I tetromino wall kick data.
+const I_KICKS={
+  '0:1':[[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
+  '1:0':[[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
+  '1:2':[[0,0],[-1,0],[2,0],[-1,-2],[2,1]],
+  '2:1':[[0,0],[1,0],[-2,0],[1,2],[-2,-1]],
+  '2:3':[[0,0],[2,0],[-1,0],[2,-1],[-1,2]],
+  '3:2':[[0,0],[-2,0],[1,0],[-2,1],[1,-2]],
+  '3:0':[[0,0],[1,0],[-2,0],[1,2],[-2,-1]],
+  '0:3':[[0,0],[-1,0],[2,0],[-1,-2],[2,1]]
+};
 /** @brief Rotate around a fixed center, returning normalized coordinates and their offset.
  * @param [in] kind Shape ID
  * @param [in] r Clockwise quarter turns
@@ -85,7 +97,7 @@ export function move(s,dx,dy) {
   if (!fits(s,p)) return false;
   s.active=p;s.rotated=false;return true;
 }
-/** @brief Rotate using independent collision offsets. @param [in,out] s Session @param [in] direction Quarter turn @retval true Rotated @retval false Blocked */
+/** @brief Rotate using I-specific kicks or independent collision offsets for other shapes. @param [in,out] s Session @param [in] direction Quarter turn @retval true Rotated @retval false Blocked */
 export function rotate(s,direction) {
   if (s.over||(direction!==1&&direction!==-1)) return false;
   const p=s.active,r=(p.r+direction+4)%4;
@@ -94,7 +106,8 @@ export function rotate(s,direction) {
   const base={...p,r,x:p.x+to.x-from.x,y:p.y+to.y-from.y};
   const side=-direction;
   const offsets=p.kind===1?[[0,0]]:[[0,0],[side,0],[-side,0],[0,-1],[side,-1],[-side,-1],[side*2,0],[-side*2,0],[0,-2],[side,-2],[-side,-2],[0,1],[side,1],[-side,1],[0,2],[side,2],[-side,2]];
-  for (const [dx,dy] of offsets) {
+  const kicks=p.kind===0?I_KICKS[p.r+':'+r]:offsets;
+  for (const [dx,dy] of kicks) {
     const next={...base,x:base.x+dx,y:base.y+dy};
     if (fits(s,next)) {
       s.active=next;s.rotated=true;return true;
