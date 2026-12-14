@@ -14,6 +14,8 @@ let state=create(randomSeed()),past=[],future=[];
 let draft=null,path=[],cursor=0,pointer=null;
 const buttons=[];
 
+let blockedSave=false;
+
 /** @brief Restore the last committed session. */
 function restore() {
   try {
@@ -21,12 +23,14 @@ function restore() {
     if (!saved) return;
     ({state,past,future}=saved);
   } catch {
-    byId('storage').textContent='保存データを読み込めませんでした。';
+    blockedSave=true;
+    byId('storage').textContent='保存データを読み込めませんでした。開始ボタンで新規開始できます。';
   }
 }
 
 /** @brief Save only committed states. */
 function save() {
+  if (blockedSave) return;
   try {
     saveSession(GAME,{state,past,future});
     if (byId('storage').textContent==='端末内保存に失敗しました。') {
@@ -249,6 +253,10 @@ byId('reset').addEventListener('click',()=>{
   if(!input.checkValidity()) {
     input.reportValidity();
     return;
+  }
+  if (blockedSave) {
+    blockedSave=false;
+    byId('storage').textContent='';
   }
   state=create(startSeed(input));
   past=[];

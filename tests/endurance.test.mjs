@@ -35,7 +35,7 @@ function cycle(game) {
   }
 }
 
-const server=spawn('python3',['-m','http.server','8767','--bind','127.0.0.1'],{stdio:'ignore'});
+const server=spawn(process.platform==='win32'?'python':'python3',['-m','http.server','8767','--bind','127.0.0.1'],{stdio:'ignore'});
 let browser;
 try {
   browser=await chromium.launch();

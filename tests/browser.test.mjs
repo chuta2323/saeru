@@ -11,7 +11,7 @@ let server,browser;
 
 /** @brief Start a local HTTP origin for a test context. */
 function startServer() {
-  server=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1'],{stdio:'ignore'});
+  server=spawn(process.platform==='win32'?'python':'python3',['-m','http.server',String(PORT),'--bind','127.0.0.1'],{stdio:'ignore'});
 }
 
 /** @brief Stop the actual origin, avoiding engine-specific offline emulation. */
@@ -116,6 +116,10 @@ async function fitsViewport(page) {
       const board=document.getElementById('board').getBoundingClientRect();
       return bounds.width>0&&bounds.bottom<=panel.bottom+1&&bounds.right<=panel.right+1&&Math.abs(bounds.top-board.top)<=1&&Math.abs(bounds.bottom-board.bottom)<=1;
     }),'HOLD, NEXT and lamps must fit the mobile board panel');
+    assert.ok(await page.locator('.lines-previews').evaluate(panel=>{
+      const rows=[...panel.children].map(element=>element.getBoundingClientRect());
+      return rows.every((row,i)=>row.height>0&&row.width>0&&(!i||row.top>=rows[i-1].bottom-1));
+    }),'HOLD, both NEXT previews and lamps must occupy separate rows');
     assert.ok(await page.locator('.lines-lamp:not(.lines-ren)').evaluateAll(lamps=>lamps.every(lamp=>{const {width,height}=lamp.getBoundingClientRect();return width>0&&Math.abs(width-height)<=1;})),'Non-REN lamps must stay square on mobile');
     assert.ok(await page.locator('.lines-lamps').evaluate(group=>{const bounds=group.getBoundingClientRect(),panel=group.parentElement.getBoundingClientRect();return Math.abs(bounds.width-panel.width)<=1&&Math.abs(bounds.bottom-panel.bottom)<=1;}),'Achievement lamps must fit the mobile sidebar');
   }
@@ -774,6 +778,14 @@ try {
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).game),game);
     }
     assert.deepEqual(errors,[]);
+    for (const file of ['chain.html','mine.html','merge.html','route.html','lines.html']) {
+      await page.evaluate(()=>localStorage.setItem('saeru.session.v1','{broken'));
+      await page.goto(URL+file);
+      await page.waitForFunction(()=>document.querySelector('#storage')?.textContent.includes('開始'));
+      assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),'{broken');
+      await page.locator('#reset').click();
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.turns),0);
+    }
     await context.close();
     console.log('Browser smoke passed: '+engine.name()+' '+viewport.width+'px');
     }
