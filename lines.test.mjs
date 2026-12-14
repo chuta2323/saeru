@@ -1,6 +1,7 @@
 /** @file @brief Falling-block regression tests. */
 import assert from 'node:assert/strict';
-import {WIDTH,HIDDEN,create,shape,cells,spin,fits,move,extendPreview,rotate,landing,hold,place,valid,legacy,placementHistory} from './lines.mjs';
+import {WIDTH,HIDDEN,create,shape,cells,spin,fits,move,extendPreview,rotate,landing,hold,place,valid,legacy} from './lines.mjs';
+import {placementHistory} from './session.mjs';
 const initial=create(42);
 assert.deepEqual(initial,create(42));
 assert.ok(valid(initial));
@@ -237,11 +238,11 @@ assert.equal(place(live),true);
 const start2=copy(live);
 assert.equal(move(live,1,0),true);
 const moved2=copy(live);
-const oldHistory=placementHistory({state:moved1,past:[start0,moved0,held0,start1],future:[moved2,start2]});
+const oldHistory=placementHistory({state:moved1,past:[start0,moved0,held0,start1],future:[moved2,start2]},valid);
 assert.deepEqual(oldHistory.turnStart,start1);
 assert.deepEqual(oldHistory.past,[start0]);
 assert.deepEqual(oldHistory.future,[start2]);
 assert.deepEqual(moved1.active,{...start1.active,x:start1.active.x-1});
-const restoredHistory=placementHistory({state:moved1,past:[start0],future:[start2]},start1);
+const restoredHistory=placementHistory({state:moved1,past:[start0],future:[start2]},valid,start1);
 assert.deepEqual(restoredHistory,oldHistory);
 assert.notEqual(restoredHistory.turnStart,start1);

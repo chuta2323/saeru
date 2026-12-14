@@ -1,6 +1,6 @@
 /** @file @brief Verify single-slot persistence and legacy migration. */
 import assert from 'node:assert/strict';
-import {loadSession,saveSession,resumePage,restoreSession,randomSeed,startSeed} from './session.mjs';
+import {loadSession,saveSession,resumePage,restoreSession,randomSeed,startSeed,placementHistory} from './session.mjs';
 const store=new Map();
 globalThis.localStorage={
   getItem:key=>store.get(key)??null,
@@ -61,4 +61,15 @@ try {
   } else {
     delete globalThis.crypto;
   }
+}
+
+// Falling games share migration and preserve the current draft across reload.
+const first={seed:12,turns:0,x:3},moved={...first,x:4},second={seed:12,turns:1,x:3},draft={...second,x:2},third={seed:12,turns:2,x:3};
+const checkpoint=placementHistory({state:draft,past:[first,moved,second],future:[third]},valid);
+assert.deepEqual(checkpoint,{turnStart:second,past:[first],future:[third]});
+for (const game of ['chain','lines']) {
+  saveSession(game,{state:draft,past:[first,moved,second],future:[third]});
+  assert.deepEqual(restoreSession(game,valid,100,true),{state:draft,...checkpoint});
+  saveSession(game,{state:draft,past:[first],future:[third],turnStart:second});
+  assert.deepEqual(restoreSession(game,valid,100,true),{state:draft,...checkpoint});
 }

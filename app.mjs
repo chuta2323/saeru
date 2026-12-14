@@ -17,6 +17,7 @@ const byId=(id)=>document.getElementById(id);
 const canvas=byId('board');
 const context=canvas.getContext('2d');
 let state=create(randomSeed());
+let turnStart=structuredClone(state);
 let past=[];
 let future=[];
 let pendingSave=false;
@@ -27,9 +28,9 @@ let playingChain=false;
 /** @brief Restore the most recent local session. */
 function restore() {
   try {
-    const saved=restoreSession(GAME,validSnapshot,HISTORY_LIMIT);
+    const saved=restoreSession(GAME,validSnapshot,HISTORY_LIMIT,true);
     if (!saved) return;
-    ({state,past,future}=saved);
+    ({state,past,future,turnStart}=saved);
   } catch {
     byId('storage').textContent='保存データを読み込めませんでした。';
   }
@@ -40,7 +41,7 @@ function save() {
   pendingSave=false;
   lastSave=performance.now();
   try {
-    saveSession(GAME,{state,past,future});
+    saveSession(GAME,{state,past,future,turnStart});
     if (byId('storage').textContent==='端末内保存に失敗しました。') {
       byId('storage').textContent='';
     }
@@ -195,27 +196,30 @@ function playChain(frames) {
 }
 
 /**
- * @brief Perform an action and record its exact previous state.
+ * @brief Perform an action and record only completed placements.
  * @param [in] action Action name
  */
 function execute(action) {
   if (playingChain||helpOpen()) return;
-  const before=structuredClone(state);
+  const wasOver=state.over;
   const frames=[];
   const actions={left:()=>move(state,-1,0),right:()=>move(state,1,0),down:()=>move(state,0,1),ccw:()=>rotate(state,-1),cw:()=>rotate(state,1),drop:()=>place(state,frames)};
   if (!actions[action]?.()) return;
-  past.push(before);
-  if (past.length>HISTORY_LIMIT) {
-    past.shift();
+  if (action==='drop') {
+    past.push(turnStart);
+    if (past.length>HISTORY_LIMIT) {
+      past.shift();
+    }
+    turnStart=structuredClone(state);
+    future=[];
   }
-  future=[];
   if (frames.length) {
     save();
     playChain(frames);
     return;
   }
   render();
-  if (state.over&&!before.over) {
+  if (state.over&&!wasOver) {
     save();
     showGameNotice('ゲームオーバー');
     return;
@@ -228,7 +232,7 @@ function execute(action) {
 }
 
 /**
- * @brief Move backward or forward in action history.
+ * @brief Move backward or forward between committed placements.
  * @param [in] backward True for undo
  */
 function history(backward) {
@@ -236,8 +240,9 @@ function history(backward) {
   const source=backward?past:future;
   const destination=backward?future:past;
   if (!source.length) return;
-  destination.push(state);
-  state=source.pop();
+  destination.push(turnStart);
+  turnStart=source.pop();
+  state=structuredClone(turnStart);
   render();
   save();
 }
@@ -251,6 +256,7 @@ function reset() {
     return;
   }
   state=create(startSeed(input));
+  turnStart=structuredClone(state);
   past=[];
   future=[];
   render();

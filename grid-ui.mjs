@@ -89,11 +89,10 @@ export function setupGrid(engine) {
   /** @brief Restore a previous or next committed turn. @param [in] backward Undo direction */
   function history(backward) {
     if (helpOpen()) return;
-    selection=[];
     const source=backward?past:future,dest=backward?future:past;
-    if (source.length) {
-      dest.push(state);state=source.pop();save();
-    }
+    if (!source.length) return;
+    selection=[];
+    dest.push(state);state=source.pop();save();
     render();
   }
   byId('confirm').addEventListener('click',confirm);

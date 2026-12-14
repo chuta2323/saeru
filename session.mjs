@@ -42,9 +42,10 @@ export function loadSession(game) {
  * @param [in] game Game identifier
  * @param [in] valid Game-specific snapshot validator
  * @param [in] limit Maximum retained entries in either direction
+ * @param [in] turnBased Whether to consolidate falling-piece checkpoints
  * @return Validated session or null if this game has no save
  */
-export function restoreSession(game,valid,limit) {
+export function restoreSession(game,valid,limit,turnBased=false) {
   const saved=loadSession(game);
   if (!saved) return null;
   if (!valid(saved.state)) throw new Error('Invalid saved position');
@@ -52,7 +53,8 @@ export function restoreSession(game,valid,limit) {
     const retained=Array.isArray(entries)?entries.slice(-limit):[];
     return retained.every(valid)?retained:[];
   };
-  return {state:saved.state,past:history(saved.past),future:history(saved.future)};
+  const session={state:saved.state,past:history(saved.past),future:history(saved.future)};
+  return turnBased?{state:session.state,...placementHistory(session,valid,saved.turnStart)}:session;
 }
 
 /**
@@ -80,4 +82,30 @@ export function resumePage() {
   } catch {
     return null;
   }
+}
+
+/**
+ * @brief Convert action history into placement checkpoints, keeping the live piece unchanged.
+ * @param [in] session Validated state and action/placement history
+ * @param [in] valid Game-specific snapshot validator
+ * @param [in] checkpoint Previously saved start of the current turn
+ * @return Start of current turn and one snapshot per completed turn in each direction
+ */
+export function placementHistory(session,valid,checkpoint) {
+  const {state,past,future}=session;
+  const starts=new Map();
+  // The old future stack is in reverse chronological order.
+  for (const snapshot of [...past,state,...future.slice().reverse()]) {
+    if (snapshot.seed===state.seed&&!starts.has(snapshot.turns)) {
+      starts.set(snapshot.turns,snapshot);
+    }
+  }
+  const turnStart=valid(checkpoint)&&checkpoint.seed===state.seed&&checkpoint.turns===state.turns
+    ? checkpoint : starts.get(state.turns);
+  const ordered=[...starts.values()].sort((a,b)=>a.turns-b.turns);
+  return {
+    turnStart:structuredClone(turnStart),
+    past:ordered.filter(s=>s.turns<state.turns),
+    future:ordered.filter(s=>s.turns>state.turns).reverse()
+  };
 }

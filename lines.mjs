@@ -187,30 +187,6 @@ export function valid(s) {
   const p=s.active;
   return (s.held===null||kind(s.held))&&typeof s.holdUsed==='boolean'&&typeof s.over==='boolean'&&!!p&&kind(p.kind)&&Number.isInteger(p.r)&&p.r>=0&&p.r<4&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&cells(p).every(([x,y])=>x>=0&&x<WIDTH&&y>=0&&y<ROWS)&&(s.over||fits(s,p));
 }
-/**
- * @brief Convert action history into placement checkpoints, keeping the live piece unchanged.
- * @param [in] session Validated state and action/placement history
- * @param [in] checkpoint Previously saved start of the current turn
- * @return Start of current turn and one snapshot per completed turn in each direction
- */
-export function placementHistory(session,checkpoint) {
-  const {state,past,future}=session;
-  const starts=new Map();
-  // The old future stack is in reverse chronological order.
-  for (const snapshot of [...past,state,...future.slice().reverse()]) {
-    if (snapshot.seed===state.seed&&!starts.has(snapshot.turns)) {
-      starts.set(snapshot.turns,snapshot);
-    }
-  }
-  const turnStart=valid(checkpoint)&&checkpoint.seed===state.seed&&checkpoint.turns===state.turns
-    ? checkpoint : starts.get(state.turns);
-  const ordered=[...starts.values()].sort((a,b)=>a.turns-b.turns);
-  return {
-    turnStart:structuredClone(turnStart),
-    past:ordered.filter(s=>s.turns<state.turns),
-    future:ordered.filter(s=>s.turns>state.turns).reverse()
-  };
-}
 /** @brief Recognize incompatible previous rules. @param [in] s Snapshot @retval true Legacy @retval false Other */
 export function legacy(s) {
   return !!s&&s.version===undefined&&Number.isInteger(s.seed)&&s.seed>=0&&s.seed<=0xffffffff&&Number.isInteger(s.piece)&&s.piece>=0&&s.piece<7&&Array.isArray(s.board)&&s.board.length===49&&s.board.every(v=>v===0||v===1);

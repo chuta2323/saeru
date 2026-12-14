@@ -35,10 +35,9 @@ function restore() {
       }
       migrated=true;return;
     }
-    const restored=restoreSession(GAME,engine.valid,HISTORY_LIMIT);
+    const restored=restoreSession(GAME,engine.valid,HISTORY_LIMIT,true);
     if (restored) {
-      state=restored.state;
-      ({turnStart,past,future}=engine.placementHistory(restored,saved?.turnStart));
+      ({state,turnStart,past,future}=restored);
       for (const snapshot of [state,turnStart,...past,...future]) {
         engine.extendPreview(snapshot);
       }

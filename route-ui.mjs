@@ -57,8 +57,8 @@ function render() {
   byId('steps').textContent=state.steps.length?state.steps.map((s,i)=>(i+1)+'段目：'+s.combos+'コンボ / '+s.count+'個 / +'+s.points+'点').join(' · '):'直前のコンボなし';
   byId('confirm').disabled=!draft||path.length<2;
   byId('cancel').disabled=!draft;
-  byId('undo').disabled=!draft&&!past.length;
-  byId('redo').disabled=!!draft||!future.length;
+  byId('undo').disabled=!past.length;
+  byId('redo').disabled=!future.length;
 }
 
 /**
@@ -107,24 +107,18 @@ function confirm() {
 }
 
 /**
- * @brief Undo or redo a complete turn; during planning undo removes one step.
+ * @brief Navigate committed turns, discarding an unconfirmed path.
  * @param [in] backward Direction of history navigation
  */
 function history(backward) {
-  if(draft) {
-    if(!backward) return;
-    if(path.length===1) {
-      cancel();
-      return;
-    }
-    const last=path.pop();
-    cursor=path[path.length-1];
-    swap(draft,last,cursor);
-    render();
-    return;
-  }
+  if (helpOpen()) return;
   const from=backward?past:future,to=backward?future:past;
-  if(!from.length) return;
+  if (!from.length) return;
+  const captured=pointer;
+  draft=null;path=[];pointer=null;
+  if (captured!==null&&grid.hasPointerCapture(captured)) {
+    grid.releasePointerCapture(captured);
+  }
   to.push(state);
   state=from.pop();
   render();

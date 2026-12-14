@@ -229,6 +229,7 @@ try {
       assert.equal(token.symbol,['','●','▲','■','◆'][token.id]);
       assert.equal(token.radius,'50%');
     }
+    const initialChain=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state);
     await page.keyboard.press('a');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r),3);
     await page.keyboard.press('d');
@@ -258,10 +259,22 @@ try {
     await page.waitForTimeout(350);
     await page.keyboard.up('ArrowDown');
     const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')));
-    assert.ok(stored.past.length>=3,'Held movement history must be persisted');
+    assert.equal(stored.past.length,1,'Movement must not add history');
+    assert.deepEqual(stored.past[0],initialChain);
+    assert.equal(stored.future.length,1,'Uncommitted movement must preserve redo');
+    assert.notDeepEqual(stored.state.active,stored.turnStart.active);
     await page.reload();
     await metric(page,'turns',1);
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1'))),stored);
+    await page.locator('#redo').click();
+    await metric(page,'turns',2);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state),stored.future[0]);
+    await page.locator('#undo').click();
+    await metric(page,'turns',1);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state),stored.turnStart);
+    await activate(page.locator('[data-action="drop"]'));
+    await metric(page,'turns',2);
+    assert.equal(await page.locator('#redo').isDisabled(),true);
     // A forced two-chain fixture exercises actual visual stages and input locking.
     await page.evaluate(async()=>{
       const {create,HEIGHT,HIDDEN}=await import('./chain.mjs');
@@ -301,8 +314,19 @@ try {
     assert.equal(await page.locator('.route-cell').nth(1).getAttribute('tabindex'),'0');
     await activate(page.locator('.route-cell').nth(0));
     await activate(page.locator('.route-cell').nth(1));
+    assert.equal(await page.locator('#undo').isDisabled(),true);
     await activate(page.locator('#confirm'));
     await metric(page,'turns',1);
+    await activate(page.locator('.route-cell').nth(0));
+    await activate(page.locator('.route-cell').nth(1));
+    await page.locator('#undo').click();
+    await metric(page,'turns',0);
+    assert.equal(await page.locator('#confirm').isDisabled(),true);
+    await activate(page.locator('.route-cell').nth(0));
+    assert.equal(await page.locator('#redo').isEnabled(),true);
+    await page.locator('#redo').click();
+    await metric(page,'turns',1);
+    assert.equal(await page.locator('#cancel').isDisabled(),true);
     await page.locator('#undo').click();
     await metric(page,'turns',0);
     // A known matching route retains separate tiles and only reports an aggregate count.
