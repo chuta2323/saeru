@@ -84,7 +84,7 @@ async function compactGame(page,name) {
   if (name!=='MINES') {
     assert.equal(await page.locator('.game-progress').textContent(),'');
   }
-  assert.match(await page.locator('footer').textContent(),/^v1\.1\.0 · /);
+  assert.match(await page.locator('footer').textContent(),/^v1\.0\.0 · /);
 }
 
 /**

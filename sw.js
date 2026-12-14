@@ -1,6 +1,6 @@
 /** @file @brief Versioned, scope-limited offline application shell. */
 const CACHE_PREFIX='saeru-v';
-const CACHE=CACHE_PREFIX+'1.1.0';
+const CACHE=CACHE_PREFIX+'1.0.0-public.1';
 const ASSETS=['./','./index.html','./style.css','./app.mjs','./entry.mjs','./session.mjs','./help.mjs','./game-ui.mjs','./chain.mjs','./chain.html','./route.html','./route.mjs','./route-ui.mjs','./mine.html','./mine.mjs','./mine-ui.mjs','./lines.html','./lines.mjs','./lines-ui.mjs','./grid-ui.mjs','./merge.html','./merge.mjs','./merge-ui.mjs','./manifest.webmanifest','./icon.webp'];
 const URLS=new Set(ASSETS.map(path=>new URL(path,self.registration.scope).href));
 self.addEventListener('install',event=>{
