@@ -494,6 +494,12 @@ try {
     assert.notEqual(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialLines);
     await activate(page.locator('#undo'));
     await metric(page,'turns',0);
+    const beforeHold=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    await page.keyboard.press('h');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),beforeHold);
+    await page.keyboard.press('w');
+    assert.equal(await page.locator('[data-action="hold"]').isDisabled(),true);
+    await activate(page.locator('#undo'));
     await activate(page.locator('[data-action="hold"]'));
     assert.equal(await page.locator('[data-action="hold"]').isDisabled(),true);
     await activate(page.locator('#undo'));
@@ -501,6 +507,10 @@ try {
     await activate(page.locator('[data-action="drop"]'));
     await metric(page,'turns',1);
     const placedLines=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    const locked=JSON.parse(placedLines).state.board.flat().filter(Boolean);
+    assert.equal(locked.length,4);
+    assert.equal(new Set(locked).size,1);
+    assert.ok(locked[0]>=2&&locked[0]<=8);
     await page.goto(URL);
     await page.waitForURL(URL+'lines.html');
     await metric(page,'turns',1);

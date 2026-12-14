@@ -99,7 +99,8 @@ export function hold(s) {
 export function place(s) {
   if (s.over) return false;
   for (const [x,y] of cells(landing(s))) {
-    s.board[y][x]=1;
+    // 0 is empty, 1 is a legacy cell of unknown shape, and 2–8 encode kind + 2.
+    s.board[y][x]=s.active.kind+2;
   }
   const remaining=s.board.filter((row,y)=>y<HIDDEN||!row.every(Boolean));
   const cleared=ROWS-remaining.length;
@@ -116,7 +117,7 @@ export function place(s) {
 export function valid(s) {
   const kind=n=>Number.isInteger(n)&&n>=0&&n<7;
   if (!s||s.version!==2||!['seed','rng','score','turns','cleared'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)||s.seed>0xffffffff||s.rng===0||s.rng>0xffffffff) return false;
-  if (!Array.isArray(s.board)||s.board.length!==ROWS||!s.board.every(row=>Array.isArray(row)&&row.length===WIDTH&&row.every(v=>v===0||v===1))) return false;
+  if (!Array.isArray(s.board)||s.board.length!==ROWS||!s.board.every(row=>Array.isArray(row)&&row.length===WIDTH&&row.every(v=>Number.isInteger(v)&&v>=0&&v<=8))) return false;
   if (!Array.isArray(s.bag)||s.bag.length>7||!s.bag.every(kind)||new Set(s.bag).size!==s.bag.length||!Array.isArray(s.queue)||s.queue.length!==PREVIEW_COUNT||!s.queue.every(kind)) return false;
   const p=s.active;
   return (s.held===null||kind(s.held))&&typeof s.holdUsed==='boolean'&&typeof s.over==='boolean'&&!!p&&kind(p.kind)&&Number.isInteger(p.r)&&p.r>=0&&p.r<4&&Number.isInteger(p.x)&&Number.isInteger(p.y)&&cells(p).every(([x,y])=>x>=0&&x<WIDTH&&y>=0&&y<ROWS)&&(s.over||fits(s,p));

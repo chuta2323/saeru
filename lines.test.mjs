@@ -10,6 +10,19 @@ for (let k=0;k<7;k++) {
     assert.equal(new Set(shape(k,r).map(p=>p.join(','))).size,4);
   }
 }
+// All seven kinds retain their identity when locked; old occupied cells stay valid.
+for (let kind=0;kind<7;kind++) {
+  const colored=create(42);
+  colored.active={kind,r:0,x:3,y:HIDDEN};
+  colored.board.at(-1)[0]=1;
+  assert.equal(place(colored),true);
+  assert.equal(colored.board.flat().filter(v=>v===kind+2).length,4);
+  assert.equal(colored.board.at(-1)[0],1);
+  assert.ok(valid(colored));
+}
+const invalidBoard=create(42);
+invalidBoard.board.at(-1)[0]=9;
+assert.equal(valid(invalidBoard),false);
 const bag=create(72),drawn=[];
 for (let i=0;i<14;i++) {
   drawn.push(bag.active.kind);
@@ -41,13 +54,13 @@ clear.active={kind:0,r:1,x:0,y:HIDDEN};
 for (let y=clear.board.length-4;y<clear.board.length;y++) {
   clear.board[y].fill(1,1);
 }
-clear.board[clear.board.length-5][5]=1;
+clear.board[clear.board.length-5][5]=8;
 assert.equal(landing(clear).y,clear.board.length-4);
 assert.equal(place(clear),true);
 assert.equal(clear.cleared,4);
 assert.equal(clear.score,1600);
-assert.equal(clear.board.at(-1)[5],1);
-assert.equal(clear.board.flat().reduce((a,b)=>a+b),1);
+assert.equal(clear.board.at(-1)[5],8);
+assert.equal(clear.board.flat().filter(Boolean).length,1);
 assert.ok(valid(clear));
 const blocked=create(9);
 blocked.active={kind:1,r:0,x:0,y:HIDDEN};

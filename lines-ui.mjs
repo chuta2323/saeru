@@ -9,13 +9,16 @@ const HISTORY_LIMIT=100;
 const LEGACY_KEY='saeru.lines.placement.archive.v1';
 const CELL=24;
 const NAMES=['I','O','T','S','Z','J','L'];
+const PALETTE=['#53c9e4','#efd14e','#a975df','#62c879','#eb666e','#557de1','#ef9b52'];
+const LEGACY_COLOR='#647990';
 const byId=id=>document.getElementById(id);
 const canvas=byId('board'),ctx=canvas.getContext('2d'),preview=byId('lines-preview'),pctx=preview.getContext('2d');
 const holdButton=document.createElement('button');
 holdButton.className='icon-button lines-hold';
 holdButton.dataset.action='hold';
 holdButton.textContent='HOLD';
-holdButton.setAttribute('aria-label','HOLD (H)');
+holdButton.setAttribute('aria-label','HOLD (W)');
+holdButton.title='HOLD (W)';
 document.querySelector('.session-bar').append(holdButton);
 let state=engine.create(),past=[],future=[],blockedSave=false,migrated=false;
 let repeating=null,timer=null;
@@ -57,15 +60,16 @@ function save() {
  * @param [in] y Top
  * @param [in] size Cell size
  * @param [in] mode Active, locked or ghost
+ * @param [in] kind Shape ID or null for legacy cells
  */
-function tile(c,x,y,size,mode) {
+function tile(c,x,y,size,mode,kind) {
   if (mode==='ghost') {
     c.strokeStyle='#a7a0ff';c.setLineDash([3,3]);
     c.strokeRect(x+4,y+4,size-8,size-8);c.setLineDash([]);return;
   }
-  c.fillStyle=mode==='active'?'#a7a0ff':'#647990';
+  c.fillStyle=kind===null?LEGACY_COLOR:PALETTE[kind];
   c.fillRect(x+2,y+2,size-4,size-4);
-  c.fillStyle=mode==='active'?'#e2dfff':'#b1c2d0';
+  c.fillStyle='#1b2033';
   c.fillRect(x+size*.4,y+size*.4,size*.2,size*.2);
 }
 /** @brief Draw a preview. @param [in] kind Shape ID or null @param [in] top Top coordinate */
@@ -73,7 +77,7 @@ function mini(kind,top) {
   if (kind===null) return;
   const points=engine.shape(kind),size=16,width=Math.max(...points.map(p=>p[0]))+1;
   for (const [x,y] of points) {
-    tile(pctx,(preview.width-width*size)/2+x*size,top+y*size,size,'active');
+    tile(pctx,(preview.width-width*size)/2+x*size,top+y*size,size,'active',kind);
   }
 }
 /** @brief Render field, landing outline, preview and controls. */
@@ -90,7 +94,7 @@ function render() {
   for (let y=engine.HIDDEN;y<state.board.length;y++) {
     for (let x=0;x<engine.WIDTH;x++) {
       if (state.board[y][x]) {
-        tile(ctx,x*CELL,(y-engine.HIDDEN)*CELL,CELL,'locked');
+        tile(ctx,x*CELL,(y-engine.HIDDEN)*CELL,CELL,'locked',state.board[y][x]===1?null:state.board[y][x]-2);
       }
     }
   }
@@ -98,7 +102,7 @@ function render() {
     for (const [mode,piece] of [['ghost',engine.landing(state)],['active',state.active]]) {
       for (const [x,y] of engine.cells(piece)) {
         if (y>=engine.HIDDEN) {
-          tile(ctx,x*CELL,(y-engine.HIDDEN)*CELL,CELL,mode);
+          tile(ctx,x*CELL,(y-engine.HIDDEN)*CELL,CELL,mode,piece.kind);
         }
       }
     }
@@ -154,7 +158,7 @@ function reset() {
   }
   state=engine.create(Number(input.value));past=[];future=[];render();save();
 }
-const KEYS={arrowleft:'left',arrowright:'right',arrowdown:'down',arrowup:'drop',a:'ccw',d:'cw',h:'hold'};
+const KEYS={arrowleft:'left',arrowright:'right',arrowdown:'down',arrowup:'drop',a:'ccw',d:'cw',w:'hold'};
 const REPEAT=new Set(['left','right','down']);
 /** @brief Stop held input. */
 function stop() {
