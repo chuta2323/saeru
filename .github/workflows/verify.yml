@@ -9,7 +9,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -25,3 +25,14 @@ jobs:
         run: node tests/browser.test.mjs
       - name: Five-minute offline endurance
         run: node tests/endurance.test.mjs
+
+      - name: Check out public upgrade baselines
+        run: |
+          git fetch --depth=1 origin refs/tags/v1.0.0
+          git worktree add --detach "$RUNNER_TEMP/saeru-100" FETCH_HEAD
+          git fetch --depth=1 origin 745f4f664091e315dfd6ae98b3c73dbb09e0ed9f
+          git worktree add --detach "$RUNNER_TEMP/saeru-139" FETCH_HEAD
+      - name: Verify saved games and offline updates
+        run: |
+          SAERU_BASELINE_DIR="$RUNNER_TEMP/saeru-100" node tests/update.test.mjs
+          SAERU_BASELINE_DIR="$RUNNER_TEMP/saeru-139" SAERU_BASELINE_VERSION=1.3.9 node tests/update.test.mjs

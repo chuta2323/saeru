@@ -25,6 +25,8 @@ let lastSave=0;
 let previewKey=null;
 let playingChain=false;
 
+let blockedSave=false;
+
 /** @brief Restore the most recent local session. */
 function restore() {
   try {
@@ -32,12 +34,14 @@ function restore() {
     if (!saved) return;
     ({state,past,future,turnStart}=saved);
   } catch {
-    byId('storage').textContent='保存データを読み込めませんでした。';
+    blockedSave=true;
+    byId('storage').textContent='保存データを読み込めませんでした。開始ボタンで新規開始できます。';
   }
 }
 
 /** @brief Save current state and bounded history. */
 function save() {
+  if (blockedSave) return;
   pendingSave=false;
   lastSave=performance.now();
   try {
@@ -254,6 +258,10 @@ function reset() {
   if (!input.checkValidity()) {
     input.reportValidity();
     return;
+  }
+  if (blockedSave) {
+    blockedSave=false;
+    byId('storage').textContent='';
   }
   state=create(startSeed(input));
   turnStart=structuredClone(state);

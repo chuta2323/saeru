@@ -68,6 +68,7 @@ export function setupHelp(beforeOpen=()=>{}) {
     button.addEventListener('click',()=>{
       if (helpOpen()) return;
       beforeOpen();
+      button.focus({preventScroll:true});
       dialog.showModal();
     });
     dialog.addEventListener('close',()=>{

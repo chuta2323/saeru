@@ -29,10 +29,6 @@ export function select(state,selection,index) {
   if (selection.length===1&&canMerge(state,selection[0],index)) return [selection[0],index];
   return [index];
 }
-/** @brief Identify the provisional cells. @param [in] state State @param [in] selection Selection @return Indices */
-export function highlight(state,selection) {
-  return selection.filter(inBounds);
-}
 /** @brief Commit one placement or one ordered merge. @param [in] state State @param [in] selection Selection @return New state or null */
 export function commit(state,selection) {
   if (selection.length===1&&inBounds(selection[0])&&state.board[selection[0]]===0) {

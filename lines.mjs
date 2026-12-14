@@ -22,7 +22,7 @@ const I_KICKS={
  * @param [in] r Clockwise quarter turns
  * @return Shape geometry and offset from the fixed rotation box
  */
-function geometry(kind,r) {
+function rotateGeometry(kind,r) {
   const pivot=kind===0?1.5:kind===1?0.5:1;
   let points=SHAPES[kind].map(([x,y])=>[x,y+(kind===0?1:0)]);
   for (let i=0;i<r;i++) {
@@ -31,13 +31,15 @@ function geometry(kind,r) {
   const x=Math.min(...points.map(p=>p[0])),y=Math.min(...points.map(p=>p[1]));
   return {x,y,points:points.map(([px,py])=>[px-x,py-y])};
 }
+// The seven pieces have four fixed orientations, independent of the session.
+const GEOMETRY=SHAPES.map((_,kind)=>Array.from({length:4},(_,r)=>rotateGeometry(kind,r)));
 /** @brief Return normalized shape coordinates.
  * @param [in] kind Shape ID
  * @param [in] r Clockwise quarter turns
  * @return Relative coordinates
  */
 export function shape(kind,r=0) {
-  return geometry(kind,r).points;
+  return GEOMETRY[kind][r].points.map(([x,y])=>[x,y]);
 }
 /** @brief Draw the next shape from a seeded shuffled bag.
  * @param [in,out] state Session
@@ -66,11 +68,15 @@ export function extendPreview(s) {
 }
 /** @brief Get absolute cells. @param [in] p Piece @return Coordinates */
 export function cells(p) {
-  return shape(p.kind,p.r).map(([x,y])=>[x+p.x,y+p.y]);
+  return GEOMETRY[p.kind][p.r].points.map(([x,y])=>[x+p.x,y+p.y]);
 }
 /** @brief Check collision. @param [in] s Session @param [in] p Piece @retval true Fits @retval false Blocked */
 export function fits(s,p) {
-  return cells(p).every(([x,y])=>x>=0&&x<WIDTH&&y>=0&&y<ROWS&&s.board[y][x]===0);
+  for (const [dx,dy] of GEOMETRY[p.kind][p.r].points) {
+    const x=p.x+dx,y=p.y+dy;
+    if (x<0||x>=WIDTH||y<0||y>=ROWS||s.board[y][x]!==0) return false;
+  }
+  return true;
 }
 /** @brief Spawn a queued or held shape. @param [in,out] s Session @param [in] kind Held shape or null */
 function spawn(s,kind=null) {
@@ -101,7 +107,7 @@ export function move(s,dx,dy) {
 export function rotate(s,direction) {
   if (s.over||(direction!==1&&direction!==-1)) return false;
   const p=s.active,r=(p.r+direction+4)%4;
-  const from=geometry(p.kind,p.r),to=geometry(p.kind,r);
+  const from=GEOMETRY[p.kind][p.r],to=GEOMETRY[p.kind][r];
   // Preserve the absolute pivot while converting between normalized bounding boxes.
   const base={...p,r,x:p.x+to.x-from.x,y:p.y+to.y-from.y};
   const side=-direction;
@@ -138,7 +144,7 @@ export function hold(s) {
 export function spin(s,p) {
   if (!s.rotated||p.x!==s.active.x||p.y!==s.active.y) return null;
   if (p.kind===2) {
-    const offset=geometry(p.kind,p.r),cx=p.x-offset.x+1,cy=p.y-offset.y+1;
+    const offset=GEOMETRY[p.kind][p.r],cx=p.x-offset.x+1,cy=p.y-offset.y+1;
     const blocked=[[-1,-1],[1,-1],[-1,1],[1,1]].filter(([dx,dy])=>{
       const x=cx+dx,y=cy+dy;
       return x<0||x>=WIDTH||y<0||y>=ROWS||s.board[y][x]!==0;

@@ -111,8 +111,8 @@ function updateLamp(id,label,lit) {
   lamp.setAttribute('aria-label',label+(lit?' 成立':' 未成立'));
   lamp.title=label+(lit?' 成立':' 未成立');
 }
-/** @brief Render field, landing outline, preview and controls. */
-function render() {
+/** @brief Draw the playfield, active piece and landing outline. */
+function renderBoard() {
   ctx.fillStyle='#1b2033';ctx.fillRect(0,0,canvas.width,canvas.height);
   ctx.strokeStyle='#303a53';ctx.beginPath();
   for (let x=0;x<=engine.WIDTH;x++) {
@@ -138,6 +138,10 @@ function render() {
       }
     }
   }
+}
+/** @brief Refresh the field and the information changed by a placement, HOLD or history action. */
+function render() {
+  renderBoard();
   renderPreview(heldCanvas,'HOLD',[state.held]);
   renderPreview(nextCanvas,'NEXT',state.queue.slice(0,1));
   renderPreview(laterCanvas,'',state.queue.slice(1));
@@ -170,7 +174,12 @@ function execute(action) {
     turnStart=structuredClone(state);
     future=[];
   }
-  render();save();
+  if (action==='drop'||action==='hold') {
+    render();
+  } else {
+    renderBoard();
+  }
+  save();
   if (state.over) {
     stop();showGameNotice('ゲームオーバー');
   }

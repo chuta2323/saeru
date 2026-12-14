@@ -15,6 +15,8 @@ const grid=byId('mine-board');
 let state=create(randomSeed()),past=[],future=[],cursor=0,buttons=[];
 let press=null;
 
+let blockedSave=false;
+
 /** @brief Restore a saved session. */
 function restore() {
   try {
@@ -22,12 +24,14 @@ function restore() {
     if (!saved) return;
     ({state,past,future}=saved);
   } catch {
-    byId('storage').textContent='保存データを読み込めませんでした。';
+    blockedSave=true;
+    byId('storage').textContent='保存データを読み込めませんでした。開始ボタンで新規開始できます。';
   }
 }
 
 /** @brief Persist the current session and bounded history. */
 function save() {
+  if (blockedSave) return;
   try {
     saveSession(GAME,{state,past,future});
     if (byId('storage').textContent==='端末内保存に失敗しました。') {
@@ -208,6 +212,10 @@ byId('reset').addEventListener('click',()=>{
   const input=byId('seed');
   if(!input.checkValidity()) {
     input.reportValidity();return;
+  }
+  if (blockedSave) {
+    blockedSave=false;
+    byId('storage').textContent='';
   }
   state=create(startSeed(input),byId('level').value);past=[];future=[];cursor=0;render();save();
 });
