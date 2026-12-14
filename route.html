@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141827">
+<title>&gt; saeru. — 頭が、冴える。</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.webp" type="image/webp">
+<link rel="apple-touch-icon" href="./icon.webp">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-game="route">
+<header></header>
+<main>
+<div class="top-bar"></div>
+<section class="workspace" aria-label="ROUTE">
+<div class="game-info"></div>
+<div class="board-panel">
+<div class="route-fit"><div id="route-board" aria-label="ROUTE盤面"></div></div>
+</div>
+<aside class="game-controls" aria-label="ゲーム操作">
+<div class="session-bar"></div>
+<div class="row action-bar"><button id="cancel" class="icon-button" aria-label="経路取消 (Esc)" title="経路取消 (Esc)" disabled>×</button><button id="confirm" class="icon-button" aria-label="経路確定 (K)" title="経路確定 (K)" disabled>✓</button></div>
+</aside>
+</section>
+
+<dialog class="help-dialog" id="help-rules" aria-labelledby="help-rules-title">
+<div class="help-dialog-header"></div>
+<div class="help-dialog-body"><h3>基本の流れ</h3><ol><li>ドロップを選び、上下左右・斜めの隣接マスと交換する。</li><li>経路を作り、確定する（指を離しても未確定）。</li><li>同種が縦横3個以上並ぶと消える。</li><li>落下・補充で新たな一致が生まれれば続けて消える。</li></ol><h3>その他のルール</h3><ul><li>時間制限なし。</li><li>未確定の経路は延長・取消可能。</li></ul></div>
+</dialog>
+<dialog class="help-dialog" id="help-controls" aria-labelledby="help-controls-title">
+<div class="help-dialog-header"></div>
+<div class="help-dialog-body"><h3>画面操作</h3><ul><li>ドラッグ、または隣接マスのタップで交換。</li><li>✓で確定、×で経路を取消。</li></ul><h3>キーボード</h3><table class="help-table"><thead><tr><th scope="col">キー</th><th scope="col">操作</th></tr></thead><tbody><tr><th scope="row">矢印キー</th><td>上下左右</td></tr><tr><th scope="row">Q / E</th><td>左上 / 右上</td></tr><tr><th scope="row">Z / C</th><td>左下 / 右下</td></tr><tr><th scope="row">J / K</th><td>選択 / 確定</td></tr><tr><th scope="row">Esc</th><td>経路取消</td></tr><tr><th scope="row">Ctrl+Z / Ctrl+Y</th><td>元に戻す / やり直す</td></tr></tbody></table><p>未確定時のUndoは経路1手、確定後のUndo/Redoは1ターン単位。</p></div>
+</dialog>
+<dialog class="help-dialog" id="help-score" aria-labelledby="help-score-title">
+<div class="help-dialog-header"></div>
+<div class="help-dialog-body"><p><strong>各消去段階の得点 = 消去数 × 10 ＋ コンボ数 × 50</strong></p><ul><li>同種の消去対象が上下左右でつながったグループを1コンボとする。</li><li>落下・補充後に発生した消去も含め、全段階の得点を合算。</li></ul><h3>記録</h3><ul><li>Pt.：累計得点</li><li>Turn：確定した経路数</li><li>Combo：1ターンの最大コンボ数（落下後も含む）</li></ul><h3>直前の内訳</h3><p id="steps" class="muted" aria-live="polite"></p></div>
+</dialog>
+</main>
+<footer></footer>
+<script type="module" src="./route-ui.mjs"></script>
+</body>
+</html>

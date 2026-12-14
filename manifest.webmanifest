@@ -1,0 +1,19 @@
+{
+  "name": "> saeru.",
+  "short_name": "> saeru.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#141827",
+  "theme_color": "#141827",
+  "lang": "ja",
+  "icons": [
+    {
+      "src": "./icon.webp",
+      "sizes": "512x512",
+      "type": "image/webp",
+      "purpose": "any"
+    }
+  ]
+}

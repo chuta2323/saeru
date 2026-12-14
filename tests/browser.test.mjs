@@ -1,0 +1,595 @@
+/** @file @brief Browser smoke tests for all games, history and offline navigation. */
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {chromium,webkit} from 'playwright';
+
+const PORT=8765;
+const URL='http://127.0.0.1:'+PORT+'/';
+let server,browser;
+
+/** @brief Start a local HTTP origin for a test context. */
+function startServer() {
+  server=spawn('python3',['-m','http.server',String(PORT),'--bind','127.0.0.1'],{stdio:'ignore'});
+}
+
+/** @brief Stop the actual origin, avoiding engine-specific offline emulation. */
+async function stopServer() {
+  if(!server) return;
+  const child=server;
+  server=null;
+  if(child.exitCode!==null||child.signalCode!==null) return;
+  const exited=once(child,'exit');
+  child.kill();
+  await exited;
+}
+
+/**
+ * @brief Wait for the local server before testing.
+ */
+async function ready() {
+  for(let i=0;i<50;i++) {
+    try {
+      if((await fetch(URL)).ok) return;
+    } catch {}
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw new Error('Local server unavailable');
+}
+
+/**
+ * @brief Assert a visible metric value.
+ * @param [in] page Playwright page
+ * @param [in] id Element ID
+ * @param [in] value Expected number
+ */
+async function metric(page,id,value) {
+  try {
+    await page.waitForFunction(({id,value})=>document.getElementById(id)?.textContent===String(value),{id,value},{timeout:10000});
+  } catch (error) {
+    const actual=await page.locator('#'+id).textContent({timeout:1000}).catch(()=>'<missing>');
+    throw new Error(page.url()+' #'+id+': expected '+value+', actual '+actual,{cause:error});
+  }
+}
+
+/**
+ * @brief Verify the compact game heading and silent successful saves.
+ * @param [in] page Playwright page
+ * @param [in] name Current game display name
+ */
+async function compactGame(page,name) {
+  await page.locator('header .game-tabs a[aria-current="page"]').waitFor();
+  await page.locator('#undo').waitFor();
+  assert.equal(await page.locator('main h1').count(),0);
+  assert.equal(await page.getByRole('region',{name,exact:true}).count(),1);
+  assert.equal(await page.locator('header .game-tabs a[aria-current="page"]').getAttribute('aria-label'),name);
+  assert.equal(await page.locator('#storage').textContent(),'');
+  assert.equal(await page.locator('#storage').evaluate(element=>getComputedStyle(element).position),'absolute');
+  const helpLayout=await page.locator('.help-bar').evaluate(element=>({
+    alignment:getComputedStyle(element).justifyContent,
+    offset:element.firstElementChild.getBoundingClientRect().left-element.getBoundingClientRect().left,
+  }));
+  assert.ok(['flex-start','flow-start'].includes(helpLayout.alignment));
+  assert.ok(Math.abs(helpLayout.offset)<1,'First help button must align with the start of the bar');
+  assert.ok(!(await page.locator('.top-bar').textContent()).includes('[object BarProp]'));
+  assert.equal(await page.locator('.top-bar .seed-bar #seed').count(),1);
+  assert.equal(await page.locator('.top-bar .seed-bar #reset svg').count(),1);
+  assert.equal(await page.locator('.game-controls #undo,.game-controls #redo').count(),2);
+  assert.equal(await page.locator('.game-controls #seed,.game-controls #reset').count(),0);
+  assert.equal(await page.locator('.game-info .metrics').count(),1);
+  assert.equal(await page.locator('#status').count(),0);
+  assert.equal(await page.locator('#game-notice').count(),1);
+  assert.equal(await page.locator('#game-notice[open]').count(),0);
+  assert.equal(await page.locator('.game-progress').count(),name==='MINES'?0:1);
+  if (name!=='MINES') {
+    assert.equal(await page.locator('.game-progress').textContent(),'');
+  }
+  assert.match(await page.locator('footer').textContent(),/^v1\.1\.0 · /);
+}
+
+/**
+ * @brief Assert that the game and board fit the mobile viewport without scrolling.
+ * @param [in] page Playwright page
+ */
+async function fitsViewport(page) {
+  const fits=await page.evaluate(()=>{
+    const root=document.documentElement;
+    const board=document.querySelector('#board,#route-board,#mine-board,#research-board');
+    const bounds=board.getBoundingClientRect();
+    const scroll=board.closest('.mine-scroll');
+    return root.scrollWidth<=root.clientWidth+1&&root.scrollHeight<=root.clientHeight+1&&bounds.width>0&&bounds.height>0&&bounds.left>=0&&bounds.right<=root.clientWidth+1&&bounds.bottom<=root.clientHeight+1&&(!scroll||scroll.scrollWidth<=scroll.clientWidth+1&&scroll.scrollHeight<=scroll.clientHeight+1);
+  });
+  assert.ok(fits,'Game must fit mobile viewport: '+page.url()+' '+JSON.stringify(page.viewportSize()));
+  const infoRow=await page.evaluate(()=>{
+    const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+    const toolbar=rect('.top-bar'),info=rect('.game-info'),metrics=rect('.metrics'),board=rect('.board-panel');
+    const progress=document.querySelector('.game-progress');
+    const bounds=progress?.getBoundingClientRect();
+    const rowFits=progress?.textContent?bounds.left>=metrics.right+2&&Math.abs((metrics.top+metrics.bottom)/2-(bounds.top+bounds.bottom)/2)<=2:Math.abs(info.width-metrics.width)<=1;
+    return toolbar.bottom<=info.top+1&&info.bottom<=board.top+1&&rowFits;
+  });
+  assert.ok(infoRow,'Shared toolbar and information row must precede the board');
+  if (page.viewportSize().width<=620) {
+    const ordered=await page.evaluate(()=>{
+      const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+      const board=rect('#board,#route-board,#mine-board,#research-board');
+      const info=rect('.game-info'),panel=rect('.board-panel'),session=rect('.session-bar');
+      const controls=rect('.controls,.action-bar,.mine-settings');
+      return info.bottom<=panel.top+1&&board.bottom<=session.top+1&&panel.bottom<=session.top+1&&session.bottom<=controls.top+1;
+    });
+    assert.ok(ordered,'Mobile readouts must precede the board and game controls must follow it');
+    if (page.viewportSize().width>=320) {
+      const toolbar=await page.evaluate(()=>{
+        const help=document.querySelector('.help-bar').getBoundingClientRect();
+        const seed=document.querySelector('.seed-bar').getBoundingClientRect();
+        return seed.left>=help.right+4&&Math.abs(seed.top-help.top)<=2;
+      });
+      assert.ok(toolbar,'Help and seed controls must fit on one row');
+    }
+  }
+}
+
+/**
+ * @brief Verify every modal, its close methods and game input isolation.
+ * @param [in] page Playwright page
+ * @param [in] touch Whether the context has touch input
+ */
+async function helpDialogs(page,touch) {
+  const state=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+  const activate=locator=>touch?locator.tap():locator.click();
+  assert.deepEqual(await page.locator('.help-bar button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label'))),['ルール','操作方法','スコア計算']);
+  for (const [index,label] of ['ルール','操作方法','スコア計算'].entries()) {
+    const button=page.getByRole('button',{name:label,exact:true});
+    await activate(button);
+    const dialog=page.getByRole('dialog',{name:label});
+    await dialog.waitFor({state:'visible'});
+    assert.equal(await page.locator('dialog[open]').count(),1);
+    assert.ok(await dialog.evaluate(element=>element.matches(':modal')));
+    assert.ok(await dialog.locator('ul,ol,table').count()>0,'Structured help content');
+    if (touch) {
+      assert.ok(await dialog.evaluate(element=>element.scrollHeight<=element.clientHeight+1),'Normal help content must fit');
+    }
+    await page.keyboard.press('ArrowUp');
+    await page.keyboard.press('a');
+    await page.keyboard.press('k');
+    await page.keyboard.press('Control+z');
+    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),state);
+    if (index===0) {
+      await activate(dialog.getByRole('button',{name:'閉じる'}));
+    } else if (index===1) {
+      await page.keyboard.press('Escape');
+    } else if (touch) {
+      await page.touchscreen.tap(2,2);
+    } else {
+      await page.mouse.click(2,2);
+    }
+    await dialog.waitFor({state:'hidden'});
+    assert.equal(await button.evaluate(element=>document.activeElement===element),true);
+  }
+}
+
+/**
+ * @brief Verify typical, compact and landscape phone sizes.
+ * @param [in] page Playwright page
+ */
+async function mobileSizes(page) {
+  const original=page.viewportSize();
+  for (const size of [original,{width:320,height:568},{width:844,height:390}]) {
+    await page.setViewportSize(size);
+    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await fitsViewport(page);
+  }
+  await page.setViewportSize(original);
+}
+
+try {
+  for(const [engine,viewports] of [[chromium,[{width:1280,height:900},{width:390,height:844}]],[webkit,[{width:390,height:844}]]]) {
+    browser=await engine.launch({headless:true});
+    for(const viewport of viewports) {
+    startServer();
+    await ready();
+    const context=await browser.newContext({viewport,hasTouch:viewport.width<600,reducedMotion:'reduce'});
+    const page=await context.newPage();
+    const errors=[];
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(URL);
+    await page.evaluate(async()=>{
+      await navigator.serviceWorker.ready;
+      if(!navigator.serviceWorker.controller) {
+        await new Promise(resolve=>{
+          navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true});
+          if(navigator.serviceWorker.controller) resolve();
+        });
+      }
+    });
+    const activate=locator=>viewport.width<600?locator.tap():locator.click();
+    // Preview tokens use the same palette as the board, with unchanged numeric IDs.
+    const palette=['','rgb(240, 107, 107)','rgb(101, 201, 107)','rgb(108, 169, 242)','rgb(245, 214, 91)'];
+    await page.locator('#queue .token').first().waitFor();
+    const previewColors=await page.locator('#queue .token').evaluateAll(tokens=>tokens.map(token=>({id:Number(token.dataset.color),symbol:token.textContent,color:getComputedStyle(token).backgroundColor,radius:getComputedStyle(token).borderRadius})));
+    assert.equal(previewColors.length,4);
+    assert.equal(await page.locator('.chain-field .next-panel #queue .pair').count(),2);
+    const expectedPreview=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.queue.slice(0,2).flatMap(pair=>[pair[1],pair[0]]));
+    assert.deepEqual(previewColors.map(token=>token.id),expectedPreview);
+    for(const token of previewColors) {
+      assert.equal(token.color,palette[token.id]);
+      assert.equal(token.symbol,['','●','▲','■','◆'][token.id]);
+      assert.equal(token.radius,'50%');
+    }
+    await page.keyboard.press('a');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r),3);
+    await page.keyboard.press('d');
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r),0);
+    assert.deepEqual(await page.locator('header .game-tabs a').evaluateAll(links=>links.map(link=>link.getAttribute('aria-label'))),['MINES','LINES','CHAIN','ROUTE','MERGE']);
+    await compactGame(page,'CHAIN');
+    await helpDialogs(page,viewport.width<600);
+    if (viewport.width<600) {
+      await mobileSizes(page);
+    }
+    assert.ok(await page.locator('header').evaluate(header=>header.scrollWidth<=header.clientWidth),'Header must fit the viewport');
+    await activate(page.locator('[data-action="drop"]'));
+    await metric(page,'turns',1);
+    assert.equal(await page.locator('#turns').textContent(),'1');
+    await page.locator('#undo').click();
+    await metric(page,'turns',0);
+    await page.locator('#redo').click();
+    await metric(page,'turns',1);
+    await page.reload();
+    await metric(page,'turns',1);
+    await page.locator('[data-action="drop"]').focus();
+    await page.keyboard.press('Enter');
+    await metric(page,'turns',2);
+    await page.locator('#undo').click();
+    await metric(page,'turns',1);
+    await page.keyboard.down('ArrowDown');
+    await page.waitForTimeout(350);
+    await page.keyboard.up('ArrowDown');
+    const stored=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')));
+    assert.ok(stored.past.length>=3,'Held movement history must be persisted');
+    await page.reload();
+    await metric(page,'turns',1);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1'))),stored);
+    // A forced two-chain fixture exercises actual visual stages and input locking.
+    await page.evaluate(async()=>{
+      const {create,HEIGHT,HIDDEN}=await import('./chain.mjs');
+      const state=create(1),y=HEIGHT+HIDDEN-1;
+      state.board[y][0]=2;state.board[y][1]=2;state.board[y][2]=2;
+      state.board[y][3]=1;state.board[y-1][3]=1;state.board[y-2][3]=1;
+      state.active={colors:[1,2],x:3,y:1,r:0};
+      localStorage.setItem('saeru.session.v1',JSON.stringify({game:'chain',state,past:[],future:[]}));
+    });
+    await page.reload();
+    await page.locator('#queue .token').first().waitFor();
+    await page.keyboard.press('ArrowUp');
+    await metric(page,'preview','1連鎖');
+    assert.match(await page.locator('#board').getAttribute('aria-label'),/1連鎖：消去前/);
+    assert.equal(await page.locator('#undo').isDisabled(),true);
+    await page.keyboard.press('ArrowUp');
+    await metric(page,'preview','2連鎖');
+    await metric(page,'turns',1);
+    await metric(page,'score',360);
+    await metric(page,'preview','');
+    await page.locator('#undo').click();
+    await metric(page,'turns',0);
+    await page.locator('#redo').click();
+    await metric(page,'score',360);
+    await page.getByRole('link',{name:'ROUTE'}).click();
+    await page.locator('.route-cell').first().waitFor({state:'visible'});
+    await metric(page,'turns',0);
+    assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).game),'route');
+    assert.equal(await page.locator('.route-cell').first().evaluate(cell=>getComputedStyle(cell).borderRadius),'50%');
+    await page.locator('.route-cell').first().focus();
+    await compactGame(page,'ROUTE');
+    await helpDialogs(page,viewport.width<600);
+    if (viewport.width<600) {
+      await mobileSizes(page);
+    }
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('.route-cell').nth(1).getAttribute('tabindex'),'0');
+    await activate(page.locator('.route-cell').nth(0));
+    await activate(page.locator('.route-cell').nth(1));
+    await activate(page.locator('#confirm'));
+    await metric(page,'turns',1);
+    await page.locator('#undo').click();
+    await metric(page,'turns',0);
+    // A known matching route retains separate tiles and only reports an aggregate count.
+    if(engine===chromium&&viewport.width<600){
+      const session=await context.newCDPSession(page);
+      const cells=page.locator('.route-cell');
+      await cells.nth(0).scrollIntoViewIfNeeded();
+      for(const [type,index] of [['touchStart',0],['touchMove',1],['touchEnd',null]]){
+        const rect=index===null?null:await cells.nth(index).boundingBox();
+        const touchPoints=rect?[{id:1,x:rect.x+rect.width/2,y:rect.y+rect.height/2}]:[];
+        await session.send('Input.dispatchTouchEvent',{type,touchPoints});
+      }
+      await metric(page,'turns',0);
+      await page.locator('#confirm').tap();
+      await metric(page,'turns',1);
+      await page.locator('#undo').click();
+      await metric(page,'turns',0);
+      await session.detach();
+    }
+    await page.evaluate(async()=>{
+      const {create,WIDTH,HEIGHT}=await import('./route.mjs');
+      const state=create(4);
+      state.board=Array.from({length:WIDTH*HEIGHT},(_,i)=>1+((i%WIDTH+Math.floor(i/WIDTH)*2)%6));
+      state.board[0]=1;
+      state.board[1]=1;
+      state.board[2]=2;
+      state.board[3]=1;
+      localStorage.setItem('saeru.session.v1',JSON.stringify({game:'route',state,past:[],future:[]}));
+    });
+    await page.reload();
+    await activate(page.locator('.route-cell').nth(3));
+    await activate(page.locator('.route-cell').nth(2));
+    assert.match(await page.locator('#preview').textContent(),/^[1-9][0-9]*コンボ候補/);
+    assert.equal(await page.locator('.route-cell').count(),35);
+    assert.deepEqual(await page.locator('.route-cell').allTextContents().then(values=>values.slice(0,4)),['1','1','1','2']);
+    assert.equal(await page.locator('.route-cell.matched').count(),0);
+    await activate(page.locator('#confirm'));
+    await metric(page,'turns',1);
+    await page.getByRole('link',{name:'MINES'}).click();
+    await page.locator('.mine-cell').first().waitFor({state:'visible'});
+    await metric(page,'turns',0);
+    await compactGame(page,'MINES');
+    await helpDialogs(page,viewport.width<600);
+    if (viewport.width<600) {
+      await mobileSizes(page);
+    }
+    assert.equal(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).borderRadius),'0px');
+    assert.notEqual(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).boxShadow),'none');
+    const flagCell=page.locator('.mine-cell').nth(0);
+    if (viewport.width<600) {
+      // Chromium exercises native touch input; WebKit exercises the same pointer
+      // sequence with a real active touch pointer and a controlled test clock.
+      if (engine===chromium) {
+        const cdp=await context.newCDPSession(page);
+        const rect=await flagCell.boundingBox();
+        const point={x:rect.x+rect.width/2,y:rect.y+rect.height/2,id:1};
+        for (const expected of ['flag','']) {
+          await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+          await page.waitForTimeout(650);
+          await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+          assert.equal(await flagCell.getAttribute('data-symbol'),expected);
+        }
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[point]});
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...point,x:point.x+18}]});
+        await page.waitForTimeout(650);
+        await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+        await metric(page,'turns',2);
+        await cdp.detach();
+      } else {
+        // WebKit does not expose a native held-touch API through Playwright.
+        // Dispatch a pointer sequence with a test-only capture stub.
+        await flagCell.evaluate(async cell=>{
+          const capture=cell.setPointerCapture;
+          cell.setPointerCapture=()=>{};
+          const rect=cell.getBoundingClientRect();
+          const props={pointerId:1,pointerType:'touch',isPrimary:true,button:0,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2,bubbles:true,cancelable:true};
+          try {
+            for (const expected of ['flag','']) {
+              cell.dispatchEvent(new PointerEvent('pointerdown',props));
+              await new Promise(resolve=>setTimeout(resolve,650));
+              cell.dispatchEvent(new PointerEvent('contextmenu',props));
+              cell.dispatchEvent(new PointerEvent('pointerup',props));
+              cell.dispatchEvent(new MouseEvent('click',{bubbles:true,detail:1}));
+              if (cell.dataset.symbol!==expected) throw new Error('Long press did not toggle exactly once');
+            }
+            cell.dispatchEvent(new PointerEvent('pointerdown',props));
+            cell.dispatchEvent(new PointerEvent('pointercancel',props));
+            await new Promise(resolve=>setTimeout(resolve,650));
+          } finally {
+            cell.setPointerCapture=capture;
+          }
+        });
+        await metric(page,'turns',2);
+      }
+    } else {
+      await flagCell.click({button:'right'});
+      assert.equal(await flagCell.getAttribute('data-symbol'),'flag');
+      await flagCell.click({button:'right'});
+      assert.equal(await flagCell.getAttribute('data-symbol'),'');
+      await metric(page,'turns',2);
+    }
+    assert.equal(await flagCell.evaluate(cell=>cell.classList.contains('open')),false);
+    await page.locator('#reset').click();
+    await metric(page,'turns',0);
+    await activate(page.locator('.mine-cell').first());
+    assert.equal(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).boxShadow),'none');
+    await metric(page,'turns',1);
+    await page.locator('#level').selectOption('normal');
+    assert.equal(await page.locator('#mode').count(),0);
+    assert.equal(await page.locator('#level').inputValue(),'normal');
+    await page.locator('#reset').click();
+    assert.equal(await page.locator('.mine-cell').count(),256);
+    if (viewport.width<600) {
+      await mobileSizes(page);
+      await page.locator('#level').selectOption('hard');
+      await page.locator('#reset').click();
+      assert.equal(await page.locator('.mine-cell').count(),480);
+      await mobileSizes(page);
+      await page.locator('#level').selectOption('normal');
+      await page.locator('#reset').click();
+    }
+    await page.locator('.mine-cell').first().focus();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('.mine-cell').nth(1).getAttribute('tabindex'),'0');
+    await page.keyboard.press('k');
+    await metric(page,'turns',1);
+    assert.equal(await page.locator('.mine-cell').nth(1).getAttribute('data-symbol'),'flag');
+    assert.equal(await page.locator('.mine-cell').nth(1).locator('svg.mine-symbol').count(),1);
+    const lastMine=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')));
+    assert.equal(lastMine.game,'mine');
+    await page.goto(URL);
+    await page.waitForURL(URL+'mine.html');
+    await metric(page,'turns',1);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1'))),lastMine);
+    assert.equal(await page.locator('.mine-cell').nth(1).getAttribute('data-symbol'),'flag');
+    assert.equal(await page.locator('.mine-cell').nth(1).locator('svg.mine-symbol').count(),1);
+    await page.getByRole('link',{name:'CHAIN'}).click();
+    await page.locator('#queue .token').first().waitFor();
+    await metric(page,'turns',0);
+    assert.equal(await page.locator('#undo').isDisabled(),true);
+    await page.getByRole('link',{name:'MINES'}).click();
+    await page.locator('.mine-cell').first().waitFor();
+    await metric(page,'turns',0);
+    assert.equal(await page.locator('#undo').isDisabled(),true);
+    assert.deepEqual(await page.evaluate(()=>Object.keys(localStorage).filter(key=>key.startsWith('saeru.'))),['saeru.session.v1']);
+    // A result appears only when an actual action reaches a terminal state.
+    for (const outcome of ['lost','won']) {
+      const index=await page.evaluate(async outcome=>{
+        const {create,reveal}=await import('./mine.mjs');
+        const state=create(1);
+        reveal(state,0);
+        if (outcome==='won') {
+          const last=state.opened.findIndex((open,i)=>!open&&!state.mines[i]);
+          state.opened=state.mines.map((mine,i)=>!mine&&i!==last);
+          localStorage.setItem('saeru.session.v1',JSON.stringify({game:'mine',state,past:[],future:[]}));
+          return last;
+        }
+        localStorage.setItem('saeru.session.v1',JSON.stringify({game:'mine',state,past:[],future:[]}));
+        return state.mines.findIndex(Boolean);
+      },outcome);
+      await page.reload();
+      await activate(page.locator('.mine-cell').nth(index));
+      const notice=page.locator('#game-notice');
+      await notice.waitFor({state:'visible'});
+      assert.equal(await notice.locator('h2').textContent(),outcome==='won'?'クリア！':'ゲームオーバー');
+      const terminal=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+      await page.keyboard.press('Control+z');
+      assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),terminal);
+      await activate(notice.getByRole('button',{name:'閉じる'}));
+      await notice.waitFor({state:'hidden'});
+      await page.locator('#undo').click();
+      await page.locator('#redo').click();
+      assert.equal(await notice.isVisible(),false);
+      await page.reload();
+      await metric(page,'turns',2);
+      assert.equal(await notice.isVisible(),false);
+    }
+    await page.locator('#reset').click();
+    // A failed save must remain visible; a successful retry removes the warning.
+    await page.evaluate(()=>{
+      const original=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(key,value) {
+        if (key==='saeru.session.v1') {
+          Storage.prototype.setItem=original;
+          throw new Error('Simulated storage failure');
+        }
+        return original.call(this,key,value);
+      };
+    });
+    await page.locator('#reset').click();
+    await metric(page,'storage','端末内保存に失敗しました。');
+    assert.notEqual(await page.locator('#storage').evaluate(element=>getComputedStyle(element).position),'absolute');
+    await page.locator('#reset').click();
+    await compactGame(page,'MINES');
+    await page.getByRole('link',{name:'LINES'}).click();
+    await compactGame(page,'LINES');
+    await helpDialogs(page,viewport.width<600);
+    if (viewport.width<600) await mobileSizes(page);
+    const initialLines=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    await activate(page.locator('.research-cell').first());
+    const selectedCells=page.locator('.research-cell[aria-pressed="true"]');
+    const selectionLabels=()=>selectedCells.evaluateAll(cells=>cells.map(cell=>cell.getAttribute('aria-label')));
+    const selectionBeforeMove=await selectionLabels();
+    await page.keyboard.press('ArrowRight');
+    assert.equal(await page.locator('.research-cell').nth(1).evaluate(cell=>cell===document.activeElement),true);
+    assert.deepEqual(await selectionLabels(),selectionBeforeMove);
+    assert.equal(await page.locator('#confirm').isEnabled(),true);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialLines);
+    await activate(page.locator('#cancel'));
+    assert.equal(await page.locator('#confirm').isDisabled(),true);
+    await activate(page.locator('.research-cell').first());
+    await activate(page.locator('#confirm'));
+    await metric(page,'turns',1);
+    const placedLines=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    await page.goto(URL);
+    await page.waitForURL(URL+'lines.html');
+    await metric(page,'turns',1);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),placedLines);
+    await activate(page.locator('#undo'));
+    await metric(page,'turns',0);
+    await activate(page.locator('#redo'));
+    await metric(page,'turns',1);
+    await page.getByRole('link',{name:'MINES'}).click();
+    await metric(page,'turns',0);
+    await page.getByRole('link',{name:'MERGE'}).click();
+    await compactGame(page,'MERGE');
+    await helpDialogs(page,viewport.width<600);
+    if (viewport.width<600) await mobileSizes(page);
+    const initialMerge=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    await activate(page.locator('.research-cell').first());
+    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialMerge);
+    await activate(page.locator('#cancel'));
+    assert.equal(await page.locator('#confirm').isDisabled(),true);
+    await activate(page.locator('.research-cell').first());
+    await activate(page.locator('#confirm'));
+    await metric(page,'turns',1);
+    await page.evaluate(async()=>{
+      const {create}=await import('./merge.mjs');
+      const state=create(42);
+      state.board[0]=state.board[1]=1;state.board[2]=2;
+      localStorage.setItem('saeru.session.v1',JSON.stringify({game:'merge',state,past:[],future:[]}));
+    });
+    await page.reload();
+    const cells=page.locator('.research-cell');
+    await activate(cells.nth(0));
+    await activate(cells.nth(2));
+    assert.equal(await page.locator('#confirm').isDisabled(),true);
+    await activate(page.locator('#cancel'));
+    await activate(cells.nth(0));
+    await activate(cells.nth(1));
+    await activate(page.locator('#confirm'));
+    await metric(page,'turns',1);
+    await metric(page,'merges',1);
+    assert.deepEqual(await cells.allTextContents().then(values=>values.slice(0,3)),['','2','2']);
+    const merged=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    await page.goto(URL);
+    await page.waitForURL(URL+'merge.html');
+    await metric(page,'turns',1);
+    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),merged);
+    await activate(page.locator('#undo'));
+    await metric(page,'turns',0);
+    assert.deepEqual(await cells.allTextContents().then(values=>values.slice(0,3)),['1','1','2']);
+    await activate(page.locator('#redo'));
+    await metric(page,'turns',1);
+    await page.getByRole('link',{name:'MINES'}).click();
+    await metric(page,'turns',0);
+    console.log('Online input and single resume slot passed: '+engine.name()+' '+viewport.width+'px');
+    await page.evaluate(async()=>{
+      const {create,commit}=await import('./route.mjs');
+      const state=create(42);
+      commit(state,[0,1]);
+      localStorage.setItem('saeru.session.v1',JSON.stringify({game:'route',state,past:[{...state,steps:[null]}],future:[]}));
+    });
+    await page.goto(URL+'route.html');
+    await metric(page,'turns',1);
+    assert.equal(await page.locator('#undo').isDisabled(),true);
+    await page.getByRole('link',{name:'MINES'}).click();
+    await metric(page,'turns',0);
+    await stopServer();
+    assert.equal(await fetch(URL).then(()=>true,()=>false),false,'Origin must be unreachable');
+    await page.goto(URL);
+    await page.waitForURL(URL+'mine.html');
+    await metric(page,'turns',0);
+    for(const [file,title] of [['index.html','CHAIN'],['route.html','ROUTE'],['mine.html','MINES'],['lines.html','LINES'],['merge.html','MERGE']]) {
+      await page.goto(URL+file+'?offline=1');
+      await page.locator('#undo').waitFor();
+      await compactGame(page,title);
+      await helpDialogs(page,viewport.width<600);
+      if (viewport.width<600) {
+        await fitsViewport(page);
+      }
+    }
+    assert.deepEqual(errors,[]);
+    await context.close();
+    console.log('Browser smoke passed: '+engine.name()+' '+viewport.width+'px');
+    }
+    await browser.close();
+    browser=undefined;
+  }
+} finally {
+  await browser?.close();
+  await stopServer();
+}

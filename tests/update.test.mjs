@@ -1,0 +1,166 @@
+/** @file @brief Verify real v1.0.0 sessions and service worker upgrades on the same origin. */
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {once} from 'node:events';
+import {mkdtemp,symlink,rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join,resolve} from 'node:path';
+import {chromium,webkit} from 'playwright';
+
+const BASELINE=process.env.SAERU_BASELINE_DIR;
+const PORT=8766,ORIGIN='http://127.0.0.1:'+PORT+'/',URL=ORIGIN+'app/';
+const NEW_CACHE='saeru-v1.1.0';
+const KEY='saeru.session.v1';
+assert.ok(BASELINE,'Set SAERU_BASELINE_DIR to a v1.0.0 checkout');
+let server,webRoot;
+/** @brief Serve the specified version at the same origin. @param [in] directory Web root */
+async function start(directory) {
+  webRoot=await mkdtemp(join(tmpdir(),'saeru-update-'));
+  await symlink(resolve(directory),join(webRoot,'app'),'junction');
+  // Python's Last-Modified granularity can treat different checkout contents
+  // as identical. Serve unconditional responses for the version-switch test.
+  const script=`from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+class Handler(SimpleHTTPRequestHandler):
+    def do_GET(self):
+        if 'If-Modified-Since' in self.headers:
+            del self.headers['If-Modified-Since']
+        super().do_GET()
+    def end_headers(self):
+        self.send_header('Cache-Control', 'no-store')
+        super().end_headers()
+ThreadingHTTPServer(('127.0.0.1', ${PORT}), Handler).serve_forever()`;
+  server=spawn('python3',['-c',script],{cwd:webRoot,stdio:'ignore'});
+  for (let i=0;i<50;i++) {
+    try {
+      if ((await fetch(URL)).ok) return;
+    } catch {}
+    await new Promise(resolve=>setTimeout(resolve,100));
+  }
+  throw new Error('Local server unavailable');
+}
+/** @brief Stop the active origin. */
+async function stop() {
+  if (server) {
+    const child=server;server=null;
+    if (child.exitCode===null&&child.signalCode===null) {
+      const exited=once(child,'exit');child.kill();await exited;
+    }
+  }
+  if (webRoot) {
+    await rm(webRoot,{recursive:true,force:true});webRoot=null;
+  }
+}
+/** @brief Wait for a controlled page. @param [in] page Playwright page */
+async function controlled(page) {
+  await page.evaluate(async()=>{
+    await navigator.serviceWorker.ready;
+    if (!navigator.serviceWorker.controller) {
+      await new Promise(resolve=>{
+        navigator.serviceWorker.addEventListener('controllerchange',resolve,{once:true});
+        if (navigator.serviceWorker.controller) resolve();
+      });
+    }
+  });
+}
+/** @brief Poll a resolved asynchronous browser condition with a bounded deadline.
+ * @param [in] page Playwright page
+ * @param [in] predicate Browser-side async predicate
+ * @param [in] arg Predicate input
+ * @param [in] description Failure context
+ */
+async function waitResolved(page,predicate,arg,description) {
+  const deadline=Date.now()+30000;
+  do {
+    if (await page.evaluate(predicate,arg)) return;
+    await new Promise(resolve=>setTimeout(resolve,100));
+  } while (Date.now()<deadline);
+  throw new Error('Timed out: '+description);
+}
+/** @brief Read persisted state. @param [in] page Playwright page @return Session */
+async function session(page) {
+  return page.evaluate(key=>JSON.parse(localStorage.getItem(key)),KEY);
+}
+/** @brief Assert a saved snapshot after the UI mounts. @param [in] page Playwright page @param [in] expected Expected session */
+async function restored(page,expected) {
+  await page.locator('#undo').waitFor();
+  await page.waitForFunction(({key,expected})=>JSON.stringify(JSON.parse(localStorage.getItem(key)))===JSON.stringify(expected),{key:KEY,expected});
+  assert.deepEqual(await session(page),expected);
+}
+for (const engine of [chromium,webkit]) {
+  const browser=await engine.launch({headless:true});
+  try {
+    for (const [game,path] of [['chain','index.html'],['route','route.html'],['mine','mine.html']]) {
+      const context=await browser.newContext({viewport:{width:1280,height:900},reducedMotion:'reduce'});
+      try {
+        await start(BASELINE);
+        let page=await context.newPage();
+        await page.goto(URL+path);await controlled(page);
+        await page.locator('#undo').waitFor();
+        assert.match(await page.locator('footer').textContent(),/v1\.0\.0/);
+        if (game==='chain') {
+          await page.locator('[data-action="drop"]').click();
+        } else if (game==='route') {
+          await page.locator('.route-cell').nth(0).click();
+          await page.locator('.route-cell').nth(1).click();
+          await page.locator('#confirm').click();
+        } else {
+          await page.locator('.mine-cell').first().click({button:'right'});
+        }
+        await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key))?.state.turns===1,KEY);
+        const committed=await session(page);
+        await page.locator('#undo').click();
+        await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key))?.future.length===1,KEY);
+        const before=await session(page);
+        assert.equal(before.game,game);
+        await stop();await start(process.cwd());
+        await page.evaluate(async()=>{
+          const reg=await navigator.serviceWorker.getRegistration();
+          await reg.update();
+        });
+        await waitResolved(page,async()=>{
+          const reg=await navigator.serviceWorker.getRegistration();
+          return reg?.waiting?.state==='installed';
+        },undefined,'new worker installed');
+        // Observe activation from a same-origin page outside the app scope.
+        // It does not keep the old worker alive or trigger app registration.
+        const probe=await context.newPage();
+        await probe.goto(ORIGIN);
+        assert.equal(await probe.evaluate(()=>navigator.serviceWorker.controller),null);
+        assert.match(await (await fetch(URL+'sw.js',{cache:'no-store'})).text(),/CACHE_PREFIX\+'1\.1\.0'/);
+        await page.close();
+        await waitResolved(probe,async({url,cacheName})=>{
+          const reg=await navigator.serviceWorker.getRegistration(url);
+          const keys=await caches.keys();
+          if (reg?.active?.state!=='activated'||reg.waiting||reg.installing||keys.includes('saeru-v1.0.0')||!keys.includes(cacheName)) return false;
+          const cache=await caches.open(cacheName);
+          const asset=await cache.match(new URL('game-ui.mjs',url));
+          return !!asset&&(await asset.text()).includes('v1.1.0 · ');
+        },{url:URL,cacheName:NEW_CACHE},'new worker activated with new cached assets');
+        assert.deepEqual(await session(probe),before);
+        await probe.close();
+        page=await context.newPage();
+        await page.goto(URL);
+        if (game!=='chain') {
+          await page.waitForURL(URL+path);
+        }
+        await controlled(page);
+        await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('v1.1.0 · '));
+        assert.match(await page.locator('footer').textContent(),/^v1\.1\.0 · /);
+        await restored(page,before);
+        await stop();
+        assert.equal(await fetch(URL).then(()=>true,()=>false),false);
+        await page.reload();
+        await restored(page,before);
+        await page.locator('#redo').click();
+        await restored(page,committed);
+        await page.locator('#undo').click();
+        await restored(page,before);
+        console.log('v1.0.0 upgrade and offline history passed: '+engine.name()+' '+game);
+      } finally {
+        await context.close();await stop();
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}

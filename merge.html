@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141827">
+<title>&gt; saeru. — 頭が、冴える。</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.webp" type="image/webp">
+<link rel="apple-touch-icon" href="./icon.webp">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-game="merge">
+<header></header>
+<main>
+<div class="top-bar"></div>
+<section class="workspace research-workspace" aria-label="MERGE">
+<div class="game-info"></div>
+<div class="board-panel">
+<div class="research-fit"><div id="research-board" aria-label="MERGE盤面"></div></div>
+</div>
+<aside class="game-controls" aria-label="ゲーム操作">
+<div class="session-bar"></div>
+<div class="research-actions action-bar"><div class="research-piece" id="piece" aria-label="現在の配置駒"></div><button id="cancel">取消</button><button id="confirm">確定</button></div>
+</aside>
+</section>
+
+<dialog class="help-dialog" id="help-rules" aria-labelledby="help-rules-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>5×5の空きマスにレベル1または2の駒を直接配置。同レベルの上下左右に隣接する2駒を選び、確定すると最初のマスが空き、後の駒が1レベル上がる（上限12）。自動合成なし。</li><li>空きマスも合成可能な2駒もなくなると終了。</li></ul></div></dialog>
+<dialog class="help-dialog" id="help-controls" aria-labelledby="help-controls-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>空きマスを選んで確定すると配置。合成は元の駒、合成先の駒の順に選んで確定。矢印キーで移動、Jで選択、Kで確定、Escで取消。</li><li>Ctrl+Z / Ctrl+Yで確定済みの1手を戻す／やり直す。</li></ul></div></dialog>
+<dialog class="help-dialog" id="help-score" aria-labelledby="help-score-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>合成後のレベル×10点。配置は無加点。</li></ul></div></dialog>
+</main>
+<footer></footer>
+<script type="module" src="./merge-ui.mjs"></script></body></html>

@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141827">
+<title>&gt; saeru. — 頭が、冴える。</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.webp" type="image/webp">
+<link rel="apple-touch-icon" href="./icon.webp">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-game="chain">
+<header></header>
+<main>
+<div class="top-bar"></div>
+<section class="workspace" aria-label="CHAIN">
+<div class="game-info"></div>
+<div class="board-panel">
+<div class="chain-field"><canvas id="board" width="240" height="560" role="img" aria-label="CHAIN盤面"></canvas><section class="next-panel" aria-label="次の2組"><h2>NEXT</h2><div id="queue"></div></section></div>
+</div>
+<aside class="game-controls" aria-label="ゲーム操作">
+<div class="session-bar"></div>
+<div class="controls" aria-label="操作"><button class="icon-button" data-action="left" aria-label="左移動 (←)" title="左移動 (←)">←</button><button class="icon-button" data-action="down" aria-label="下降 (↓)" title="下降 (↓)">↓</button><button class="icon-button" data-action="right" aria-label="右移動 (→)" title="右移動 (→)">→</button><button class="icon-button" data-action="ccw" aria-label="左回転 (A)" title="左回転 (A)">⟲</button><button class="icon-button" data-action="drop" aria-label="落下・確定 (↑)" title="落下・確定 (↑)">⇧</button><button class="icon-button" data-action="cw" aria-label="右回転 (D)" title="右回転 (D)">⟳</button></div>
+</aside>
+</section>
+
+<dialog class="help-dialog" id="help-rules" aria-labelledby="help-rules-title">
+<div class="help-dialog-header"></div>
+<div class="help-dialog-body"><h3>基本の流れ</h3><ol><li>2個組のトークンを移動・回転して配置を決める。</li><li>落下・確定すると、各列のトークンが下に詰まる。</li><li>上下左右に同色が4個以上つながると消える。</li><li>落下後に再び条件を満たすと連鎖する。</li></ol><h3>その他のルール</h3><ul><li>自然落下・時間制限なし。</li><li>13段目は消去対象外。落下して12段目以下に入ると消去できる。</li><li>14段目に固定されたトークンは落下・消去しない。</li><li>連鎖解決後に左から3列目の12段目が埋まると終了。</li><li>最初の2組に含まれる色は最大3色。</li></ul></div>
+</dialog>
+<dialog class="help-dialog" id="help-controls" aria-labelledby="help-controls-title">
+<div class="help-dialog-header"></div>
+<div class="help-dialog-body"><h3>画面操作</h3><ul><li>矢印・回転ボタンで操作。左右・下降は長押し可能。</li><li>落下ボタンで配置を確定。</li><li>狭い縦の隙間で同じ回転操作が2回阻まれると上下を反転できる（時間制限なし）。</li></ul><h3>キーボード</h3><table class="help-table"><thead><tr><th scope="col">キー</th><th scope="col">操作</th></tr></thead><tbody><tr><th scope="row">← / →</th><td>左右移動</td></tr><tr><th scope="row">↓</th><td>下降</td></tr><tr><th scope="row">↑</th><td>落下・確定</td></tr><tr><th scope="row">A / D</th><td>左回転 / 右回転</td></tr><tr><th scope="row">Ctrl+Z / Ctrl+Y</th><td>元に戻す / やり直す</td></tr></tbody></table></div>
+</dialog>
+<dialog class="help-dialog" id="help-score" aria-labelledby="help-score-title">
+<div class="help-dialog-header"></div>
+<div class="help-dialog-body"><p><strong>各連鎖の得点 = 消去数 × 10 × 係数</strong></p><p>係数は次の3種類のボーナスの合計（1〜999に制限）。</p><ul><li><strong>連鎖：</strong>1連鎖目から 0, 8, 16, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448, 480, 512（以降512）。</li><li><strong>色数：</strong>1色=0、2色=3、3色=6、4色=12。</li><li><strong>連結数：</strong>4個=0、5〜10個=個数−3、11個以上=10。消去グループごとに加算。</li></ul><p>各連鎖の得点を合算。落下・全消去の追加点はなし。</p><h3>記録</h3><ul><li>Pt.：累計得点 / Pcs.：累計消去数</li><li>Turn：配置数 / Chain：最大連鎖数</li></ul><h3>直前の内訳</h3><p id="steps" class="muted" aria-live="polite"></p></div>
+</dialog>
+</main>
+<footer></footer>
+<script type="module" src="./entry.mjs"></script>
+</body>
+</html>
