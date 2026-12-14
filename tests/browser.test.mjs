@@ -100,6 +100,14 @@ async function fitsViewport(page) {
     const scroll=board.closest('.mine-scroll');
     return root.scrollWidth<=root.clientWidth+1&&root.scrollHeight<=root.clientHeight+1&&bounds.width>0&&bounds.height>0&&bounds.left>=0&&bounds.right<=root.clientWidth+1&&bounds.bottom<=root.clientHeight+1&&(!scroll||scroll.scrollWidth<=scroll.clientWidth+1&&scroll.scrollHeight<=scroll.clientHeight+1);
   });
+  if (!fits) {
+    console.error(await page.evaluate(()=>Object.fromEntries(
+      ['html','main','.workspace','.board-panel','.lines-field','#board','.lines-previews','.lines-lamps','.game-controls','footer']
+        .filter(selector=>document.querySelector(selector)).map(selector=>{
+          const element=document.querySelector(selector);
+          return [selector,{bounds:element.getBoundingClientRect().toJSON(),scroll:[element.scrollWidth,element.scrollHeight]}];
+        }))));
+  }
   assert.ok(fits,'Game must fit mobile viewport: '+page.url()+' '+JSON.stringify(page.viewportSize()));
   if (await page.locator('.lines-previews').count()) {
     assert.ok(await page.locator('.lines-previews').evaluate(previews=>{
