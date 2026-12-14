@@ -1,10 +1,10 @@
 /** @file @brief Falling-block regression tests. */
 import assert from 'node:assert/strict';
-import {WIDTH,HIDDEN,create,shape,cells,spin,fits,move,rotate,landing,hold,place,valid,legacy} from './lines.mjs';
+import {WIDTH,HIDDEN,create,shape,cells,spin,fits,move,extendPreview,rotate,landing,hold,place,valid,legacy} from './lines.mjs';
 const initial=create(42);
 assert.deepEqual(initial,create(42));
 assert.ok(valid(initial));
-assert.equal(initial.queue.length,3);
+assert.equal(initial.queue.length,5);
 for (let k=0;k<7;k++) {
   for (let r=0;r<4;r++) {
     assert.equal(new Set(shape(k,r).map(p=>p.join(','))).size,4);
@@ -152,3 +152,12 @@ assert.ok(valid(old));
 assert.equal(place(old),true);
 assert.ok(valid(old));
 assert.equal(valid({...initial,combo:-1}),false);
+
+// A v1.2.0 queue can be extended without changing the upcoming sequence.
+const oldQueue=create(42);
+oldQueue.bag.unshift(...oldQueue.queue.splice(3));
+assert.ok(valid(oldQueue));
+const expected=create(42);
+extendPreview(oldQueue);
+assert.deepEqual(oldQueue,expected);
+assert.ok(valid(oldQueue));

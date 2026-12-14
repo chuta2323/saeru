@@ -2,7 +2,7 @@
 export const WIDTH=10;
 export const HEIGHT=20;
 export const HIDDEN=2;
-export const PREVIEW_COUNT=3;
+export const PREVIEW_COUNT=5;
 const ROWS=HEIGHT+HIDDEN;
 const SHAPES=[[[0,0],[1,0],[2,0],[3,0]],[[0,0],[1,0],[0,1],[1,1]],[[1,0],[0,1],[1,1],[2,1]],[[1,0],[2,0],[0,1],[1,1]],[[0,0],[1,0],[1,1],[2,1]],[[0,0],[0,1],[1,1],[2,1]],[[2,0],[0,1],[1,1],[2,1]]];
 /** @brief Rotate around a fixed center, returning normalized coordinates and their offset.
@@ -44,6 +44,14 @@ function draw(state) {
   }
   return state.bag.shift();
 }
+/** @brief Extend a valid saved queue without changing its existing order or random sequence.
+ * @param [in,out] s Session
+ */
+export function extendPreview(s) {
+  while (s.queue.length<PREVIEW_COUNT) {
+    s.queue.push(draw(s));
+  }
+}
 /** @brief Get absolute cells. @param [in] p Piece @return Coordinates */
 export function cells(p) {
   return shape(p.kind,p.r).map(([x,y])=>[x+p.x,y+p.y]);
@@ -55,7 +63,7 @@ export function fits(s,p) {
 /** @brief Spawn a queued or held shape. @param [in,out] s Session @param [in] kind Held shape or null */
 function spawn(s,kind=null) {
   if (kind===null) {
-    kind=s.queue.shift();s.queue.push(draw(s));
+    kind=s.queue.shift();extendPreview(s);
   }
   const width=Math.max(...shape(kind).map(p=>p[0]))+1;
   s.active={kind,r:0,x:Math.floor((WIDTH-width)/2),y:HIDDEN};
@@ -157,7 +165,7 @@ export function valid(s) {
   const kind=n=>Number.isInteger(n)&&n>=0&&n<7;
   if (!s||s.version!==2||!['seed','rng','score','turns','cleared'].every(k=>Number.isSafeInteger(s[k])&&s[k]>=0)||s.seed>0xffffffff||s.rng===0||s.rng>0xffffffff) return false;
   if (!Array.isArray(s.board)||s.board.length!==ROWS||!s.board.every(row=>Array.isArray(row)&&row.length===WIDTH&&row.every(v=>Number.isInteger(v)&&v>=0&&v<=8))) return false;
-  if (!Array.isArray(s.bag)||s.bag.length>7||!s.bag.every(kind)||new Set(s.bag).size!==s.bag.length||!Array.isArray(s.queue)||s.queue.length!==PREVIEW_COUNT||!s.queue.every(kind)) return false;
+  if (!Array.isArray(s.bag)||s.bag.length>7||!s.bag.every(kind)||new Set(s.bag).size!==s.bag.length||!Array.isArray(s.queue)||(s.queue.length!==3&&s.queue.length!==PREVIEW_COUNT)||!s.queue.every(kind)) return false;
   // Older v2 saves lack spin/streak fields; retain all board and history coordinates.
   const count=n=>Number.isSafeInteger(n)&&n>=0;
   if (s.rotated!==undefined&&typeof s.rotated!=='boolean'||s.combo!==undefined&&!count(s.combo)||s.backToBack!==undefined&&!count(s.backToBack)) return false;

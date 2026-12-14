@@ -81,8 +81,8 @@ async function compactGame(page,name) {
   assert.equal(await page.locator('#status').count(),0);
   assert.equal(await page.locator('#game-notice').count(),1);
   assert.equal(await page.locator('#game-notice[open]').count(),0);
-  assert.equal(await page.locator('.game-progress').count(),name==='MINES'?0:1);
-  if (name!=='MINES') {
+  assert.equal(await page.locator('.game-progress').count(),name==='MINES'||name==='LINES'?0:1);
+  if (name!=='MINES'&&name!=='LINES') {
     assert.equal(await page.locator('.game-progress').textContent(),'');
   }
   assert.ok((await page.locator('footer').textContent()).startsWith('v'+VERSION+' · '));
@@ -493,6 +493,9 @@ try {
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) await mobileSizes(page);
     assert.equal(await page.locator('.lines-previews > canvas').count(),2);
+    assert.equal(await page.locator('.lines-lamp').count(),3);
+    assert.equal((await page.locator('#lines-next').getAttribute('aria-label')).split(' ').length,6);
+    assert.equal(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().bottom<document.querySelector('.lines-lamps').getBoundingClientRect().top),true);
     assert.ok(await page.locator('#lines-held').evaluate(held=>held.getBoundingClientRect().bottom<document.getElementById('lines-next').getBoundingClientRect().top));
     const initialLines=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
     await page.keyboard.press('ArrowRight');
@@ -540,11 +543,18 @@ try {
     await page.reload();
     await page.keyboard.press('d');
     await page.keyboard.press('ArrowUp');
-    await metric(page,'preview','T-SPIN SINGLE / 1 REN / BACK-TO-BACK ×2');
+    await metric(page,'ren',1);
+    assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'true');
+    assert.equal(await page.locator('#b2b-lamp').getAttribute('data-lit'),'true');
+    assert.equal(await page.locator('#all-clear-lamp').getAttribute('data-lit'),'false');
     await activate(page.locator('#undo'));
-    await metric(page,'preview','');
+    await metric(page,'ren',0);
+    assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'false');
+    assert.equal(await page.locator('#b2b-lamp').getAttribute('data-lit'),'false');
     await activate(page.locator('#redo'));
-    await metric(page,'preview','T-SPIN SINGLE / 1 REN / BACK-TO-BACK ×2');
+    await metric(page,'ren',1);
+    assert.equal(await page.locator('#spin-lamp').getAttribute('data-lit'),'true');
+    assert.equal(await page.locator('#b2b-lamp').getAttribute('data-lit'),'true');
     const oldLines={game:'lines',state:{seed:12,piece:0,board:Array(49).fill(0)},past:[],future:[]};
     await page.evaluate(saved=>localStorage.setItem('saeru.session.v1',JSON.stringify(saved)),oldLines);
     await page.reload();

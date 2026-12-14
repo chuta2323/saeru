@@ -36,7 +36,7 @@ for(const page of PAGES) {
   const game={'index.html':'chain','mine.html':'mine','route.html':'route','lines.html':'lines','merge.html':'merge'}[page];
   const markup=gameMarkup(game);
   assert.ok(!markup.info.includes('id="status"'),page+' no routine status area');
-  assert.equal(markup.info.includes('id="preview"'),game!=='mine',page+' meaningful progress only');
+  assert.equal(markup.info.includes('id="preview"'),game!=='mine'&&game!=='lines',page+' meaningful progress only');
   assert.ok(markup.notice.includes('id="game-notice"')&&markup.notice.includes('aria-labelledby="notice-title"'),page+' common result modal');
   assert.equal(typeof markup.toolbar,'string',page+' toolbar must be markup, not a browser global');
   assert.ok(markup.toolbar.includes('id="seed"')&&markup.toolbar.includes('id="reset"'),page+' toolbar controls');
@@ -85,7 +85,7 @@ for(const page of PAGES) {
   }
   const scoreUnits={
     "merge.html":{"score":"Pt.","turns":"Turn","merges":"Pcs."},
-    "lines.html":{"score":"Pt.","turns":"Turn","cleared":"Lines"},
+    "lines.html":{"score":"Pt.","turns":"Turn","cleared":"Lines","ren":"REN"},
     "index.html": {
       "score": "Pt.",
       "lines": "Pcs.",

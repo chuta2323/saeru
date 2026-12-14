@@ -36,6 +36,9 @@ function restore() {
     const restored=restoreSession(GAME,engine.valid,HISTORY_LIMIT);
     if (restored) {
       ({state,past,future}=restored);
+      for (const snapshot of [state,...past,...future]) {
+        engine.extendPreview(snapshot);
+      }
     }
   } catch {
     blockedSave=true;
@@ -75,7 +78,7 @@ function tile(c,x,y,size,mode,kind) {
 /** @brief Draw a preview. @param [in] context Canvas context @param [in] kind Shape ID or null @param [in] top Top coordinate */
 function mini(context,kind,top) {
   if (kind===null) return;
-  const points=engine.shape(kind),size=16,width=Math.max(...points.map(p=>p[0]))+1;
+  const points=engine.shape(kind),size=14,width=Math.max(...points.map(p=>p[0]))+1;
   for (const [x,y] of points) {
     tile(context,(context.canvas.width-width*size)/2+x*size,top+y*size,size,'active',kind);
   }
@@ -86,8 +89,19 @@ function renderPreview(canvas,label,kinds) {
   context.fillStyle='#1b2033';context.fillRect(0,0,canvas.width,canvas.height);
   context.font='600 12px system-ui';context.textAlign='center';context.fillStyle='#b2bdd6';
   context.fillText(label,canvas.width/2,16);
-  kinds.forEach((kind,i)=>mini(context,kind,24+i*54));
+  kinds.forEach((kind,i)=>mini(context,kind,24+i*38));
   canvas.setAttribute('aria-label',label+' '+kinds.map(kind=>kind===null?'なし':NAMES[kind]).join(' '));
+}
+/** @brief Update a noninteractive achievement lamp.
+ * @param [in] id Element ID
+ * @param [in] label Accessible label
+ * @param [in] lit Whether the achievement is active
+ */
+function updateLamp(id,label,lit) {
+  const lamp=byId(id);
+  lamp.dataset.lit=String(lit);
+  lamp.setAttribute('aria-label',label+(lit?' 成立':' 未成立'));
+  lamp.title=label+(lit?' 成立':' 未成立');
 }
 /** @brief Render field, landing outline, preview and controls. */
 function render() {
@@ -122,22 +136,14 @@ function render() {
   for (const key of ['score','turns','cleared']) {
     byId(key).textContent=state[key];
   }
-  const event=state.lastClear,labels=[];
-  if (event?.spin!==null&&event?.spin!==undefined) {
-    labels.push(NAMES[event.spin]+'-SPIN'+(event.lines?' '+['','SINGLE','DOUBLE','TRIPLE','QUAD'][event.lines]:''));
-  } else if (event?.lines) {
-    labels.push(['','SINGLE','DOUBLE','TRIPLE','QUAD'][event.lines]);
-  }
-  if ((state.combo??0)>1) {
-    labels.push((state.combo-1)+' REN');
-  }
-  if ((state.backToBack??0)>1) {
-    labels.push('BACK-TO-BACK ×'+state.backToBack);
-  }
-  if (event?.allClear) {
-    labels.push('ALL CLEAR');
-  }
-  byId('preview').textContent=labels.join(' / ');
+  byId('ren').textContent=Math.max(0,(state.combo??0)-1);
+  const event=state.lastClear;
+  updateLamp('b2b-lamp','BACK-TO-BACK',(state.backToBack??0)>1);
+  updateLamp('all-clear-lamp','ALL CLEAR',!!event?.allClear);
+  const spun=event?.spin!==null&&event?.spin!==undefined;
+  const spinName=spun?NAMES[event.spin]+'-SPIN':'SPIN';
+  byId('spin-mark').textContent=spun?NAMES[event.spin]:'T';
+  updateLamp('spin-lamp',spinName,spun);
   byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
   document.querySelectorAll('[data-action]').forEach(button=>{
     button.disabled=state.over||(button===holdButton&&state.holdUsed);
