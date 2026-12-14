@@ -2,9 +2,6 @@
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdtemp,symlink,rm} from 'node:fs/promises';
-import {tmpdir} from 'node:os';
-import {join,resolve} from 'node:path';
 import {chromium,webkit} from 'playwright';
 import {placementHistory} from '../session.mjs';
 import {validSnapshot} from '../chain.mjs';
@@ -15,16 +12,22 @@ const PORT=8766,ORIGIN='http://127.0.0.1:'+PORT+'/',URL=ORIGIN+'app/';
 const NEW_CACHE='saeru-v2.0.0';
 const KEY='saeru.session.v1';
 assert.ok(BASELINE,'Set SAERU_BASELINE_DIR to a v1.0.0 checkout');
-let server,webRoot;
+let server;
 /** @brief Serve the specified version at the same origin. @param [in] directory Web root */
 async function start(directory) {
-  webRoot=await mkdtemp(join(tmpdir(),'saeru-update-'));
-  await symlink(resolve(directory),join(webRoot,'app'),'junction');
   // Python's Last-Modified granularity can treat different checkout contents
   // as identical. Serve unconditional responses for the version-switch test.
   const script=`from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
+        if self.path == '/':
+            self.send_response(200)
+            self.end_headers()
+            return
+        if not self.path.startswith('/app/'):
+            self.send_error(404)
+            return
+        self.path = self.path[4:]
         if 'If-Modified-Since' in self.headers:
             del self.headers['If-Modified-Since']
         super().do_GET()
@@ -32,7 +35,7 @@ class Handler(SimpleHTTPRequestHandler):
         self.send_header('Cache-Control', 'no-store')
         super().end_headers()
 ThreadingHTTPServer(('127.0.0.1', ${PORT}), Handler).serve_forever()`;
-  server=spawn(process.platform==='win32'?'python':'python3',['-c',script],{cwd:webRoot,stdio:'ignore'});
+  server=spawn(process.platform==='win32'?'python':'python3',['-c',script],{cwd:directory,stdio:'ignore'});
   for (let i=0;i<50;i++) {
     try {
       if ((await fetch(URL)).ok) return;
@@ -49,9 +52,7 @@ async function stop() {
       const exited=once(child,'exit');child.kill();await exited;
     }
   }
-  if (webRoot) {
-    await rm(webRoot,{recursive:true,force:true});webRoot=null;
-  }
+
 }
 /** @brief Wait for a controlled page. @param [in] page Playwright page */
 async function controlled(page) {
