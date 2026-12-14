@@ -109,6 +109,7 @@ async function fitsViewport(page) {
         }))));
   }
   assert.ok(fits,'Game must fit mobile viewport: '+page.url()+' '+JSON.stringify(page.viewportSize()));
+  assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overscrollBehavior),'none');
   if (await page.locator('.lines-previews').count()) {
     assert.ok(await page.locator('.lines-previews').evaluate(previews=>{
       const panel=previews.closest('.board-panel').getBoundingClientRect();
@@ -205,6 +206,70 @@ async function mobileSizes(page) {
   await page.setViewportSize(original);
 }
 
+/** @brief Exercise native Chromium touch swipes and equivalent WebKit pointer gestures.
+ * @param [in] page Playwright page
+ * @param [in] context Browser context
+ * @param [in] engine Browser type
+ * @param [in] selector Gesture surface selector
+ * @param [in] from Start coordinates
+ * @param [in] to End coordinates
+ * @param [in] cancel Cancel instead of release
+ */
+async function swipe(page,context,engine,selector,from,to,cancel=false) {
+  if (engine===chromium) {
+    const cdp=await context.newCDPSession(page);
+    try {
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...from,id:1}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...to,id:1}]});
+      await cdp.send('Input.dispatchTouchEvent',{type:cancel?'touchCancel':'touchEnd',touchPoints:[]});
+    } finally {
+      await cdp.detach();
+    }
+  } else {
+    await page.locator(selector).evaluate((surface,{from,to,cancel})=>{
+      const target=document.elementFromPoint(from.x,from.y);
+      const capture=surface.setPointerCapture,targetCapture=target.setPointerCapture;
+      surface.setPointerCapture=()=>{};
+      target.setPointerCapture=()=>{};
+      const props={pointerId:1,pointerType:'touch',isPrimary:true,button:0,bubbles:true,cancelable:true};
+      try {
+        target.dispatchEvent(new PointerEvent('pointerdown',{...props,clientX:from.x,clientY:from.y}));
+        target.dispatchEvent(new PointerEvent('pointermove',{...props,clientX:to.x,clientY:to.y}));
+        target.dispatchEvent(new PointerEvent(cancel?'pointercancel':'pointerup',{...props,clientX:to.x,clientY:to.y}));
+      } finally {
+        surface.setPointerCapture=capture;
+        target.setPointerCapture=targetCapture;
+      }
+    },{from,to,cancel});
+  }
+}
+
+/** @brief Return the center of a visible board element. @param [in] locator Board or cell locator @return CSS pixel coordinates */
+async function center(locator) {
+  const rect=await locator.boundingBox();
+  return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
+}
+
+/** @brief Verify falling-block swipes without changing the existing fixture.
+ * @param [in] page Playwright page
+ * @param [in] context Browser context
+ * @param [in] engine Browser type
+ */
+async function fallingSwipes(page,context,engine) {
+  const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')));
+  const before=await read();
+  const from=await center(page.locator('#board'));
+  assert.equal(await page.locator('#board').evaluate(el=>getComputedStyle(el).touchAction),'none');
+  await swipe(page,context,engine,'#board',from,{x:from.x+30,y:from.y},true);
+  assert.deepEqual(await read(),before);
+  await swipe(page,context,engine,'#board',from,{x:from.x+30,y:from.y});
+  assert.notDeepEqual((await read()).state.active,before.state.active);
+  assert.deepEqual((await read()).past,before.past);
+  await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y-30});
+  await metric(page,'turns',before.state.turns+1);
+  await page.locator('#reset').click();
+}
+
 try {
   for(const [engine,viewports] of [[chromium,[{width:1280,height:900},{width:390,height:844}]],[webkit,[{width:390,height:844}]]]) {
     browser=await engine.launch({headless:true});
@@ -252,6 +317,7 @@ try {
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) {
       await mobileSizes(page);
+      await fallingSwipes(page,context,engine);
     }
     assert.ok(await page.locator('header').evaluate(header=>header.scrollWidth<=header.clientWidth),'Header must fit the viewport');
     await activate(page.locator('[data-action="drop"]'));
@@ -390,6 +456,11 @@ try {
     assert.notEqual(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).boxShadow),'none');
     const flagCell=page.locator('.mine-cell').nth(0);
     if (viewport.width<600) {
+      const destination=page.locator('.mine-cell').nth(1);
+      await swipe(page,context,engine,'#mine-board',await center(flagCell),await center(destination));
+      assert.equal(await destination.getAttribute('tabindex'),'0');
+      await metric(page,'turns',0);
+      assert.equal(await page.locator('#mine-board').getAttribute('data-swipe-cursor'),'');
       // Chromium exercises native touch input; WebKit exercises the same pointer
       // sequence with a real active touch pointer and a controlled test clock.
       if (engine===chromium) {
@@ -537,7 +608,10 @@ try {
     await page.getByRole('link',{name:'LINES'}).click();
     await compactGame(page,'LINES');
     await helpDialogs(page,viewport.width<600);
-    if (viewport.width<600) await mobileSizes(page);
+    if (viewport.width<600) {
+      await mobileSizes(page);
+      await fallingSwipes(page,context,engine);
+    }
     assert.equal(await page.locator('.lines-previews > canvas').count(),3);
     assert.equal(await page.locator('.lines-lamp').count(),5);
     assert.deepEqual(await page.locator('.lines-lamp').evaluateAll(nodes=>nodes.map(node=>node.id)),['tetris-lamp','spin-lamp','ren-lamp','b2b-lamp','all-clear-lamp']);
@@ -699,6 +773,14 @@ try {
     });
     await page.reload();
     const cells=page.locator('.research-cell');
+    if (viewport.width<600) {
+      const before=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+      await swipe(page,context,engine,'#research-board',await center(cells.nth(0)),await center(cells.nth(1)));
+      assert.equal(await cells.nth(1).getAttribute('aria-pressed'),'true');
+      assert.equal(await page.locator('#confirm').isDisabled(),false);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),before);
+      await activate(page.locator('#cancel'));
+    }
     await activate(cells.nth(0));
     await activate(cells.nth(2));
     assert.equal(await page.locator('#confirm').isDisabled(),true);

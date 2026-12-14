@@ -2,7 +2,7 @@
 import {create,cells,move,rotate,place,validSnapshot,WIDTH,HEIGHT,HIDDEN} from './chain.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI} from './game-ui.mjs';
+import {setupGameUI,bindBoardGesture} from './game-ui.mjs';
 setupGameUI();
 const GAME='chain';
 const HISTORY_LIMIT=300;
@@ -372,6 +372,11 @@ document.querySelectorAll('[data-action]').forEach(button=>{
       execute(action);
     }
   });
+});
+bindBoardGesture(byId('board'),direction=>{
+  if (helpOpen()) return;
+  stop();
+  execute(direction==='up'?'drop':direction==='tap'?'cw':direction);
 });
 window.addEventListener('blur',stop);
 window.addEventListener('pagehide',stop);
