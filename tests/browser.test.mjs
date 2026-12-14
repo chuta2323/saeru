@@ -524,6 +524,27 @@ try {
     await metric(page,'turns',0);
     await activate(page.locator('#redo'));
     await metric(page,'turns',1);
+    // Restore a deterministic spin fixture and verify display and reversible record.
+    await page.evaluate(async()=>{
+      const {create}=await import('./lines.mjs');
+      const state=create(42),bottom=state.board.length-1;
+      state.active={kind:2,r:0,x:3,y:bottom-2};
+      for (const [x,y] of [[3,bottom-2],[5,bottom-2],[3,bottom]]) {
+        state.board[y][x]=1;
+      }
+      state.board[bottom].fill(1,0,4);
+      state.board[bottom].fill(1,5);
+      state.combo=1;state.backToBack=1;
+      localStorage.setItem('saeru.session.v1',JSON.stringify({game:'lines',state,past:[],future:[]}));
+    });
+    await page.reload();
+    await page.keyboard.press('d');
+    await page.keyboard.press('ArrowUp');
+    await metric(page,'preview','T-SPIN SINGLE / 1 REN / BACK-TO-BACK ×2');
+    await activate(page.locator('#undo'));
+    await metric(page,'preview','');
+    await activate(page.locator('#redo'));
+    await metric(page,'preview','T-SPIN SINGLE / 1 REN / BACK-TO-BACK ×2');
     const oldLines={game:'lines',state:{seed:12,piece:0,board:Array(49).fill(0)},past:[],future:[]};
     await page.evaluate(saved=>localStorage.setItem('saeru.session.v1',JSON.stringify(saved)),oldLines);
     await page.reload();

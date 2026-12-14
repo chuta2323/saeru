@@ -122,6 +122,22 @@ function render() {
   for (const key of ['score','turns','cleared']) {
     byId(key).textContent=state[key];
   }
+  const event=state.lastClear,labels=[];
+  if (event?.spin!==null&&event?.spin!==undefined) {
+    labels.push(NAMES[event.spin]+'-SPIN'+(event.lines?' '+['','SINGLE','DOUBLE','TRIPLE','QUAD'][event.lines]:''));
+  } else if (event?.lines) {
+    labels.push(['','SINGLE','DOUBLE','TRIPLE','QUAD'][event.lines]);
+  }
+  if ((state.combo??0)>1) {
+    labels.push((state.combo-1)+' REN');
+  }
+  if ((state.backToBack??0)>1) {
+    labels.push('BACK-TO-BACK ×'+state.backToBack);
+  }
+  if (event?.allClear) {
+    labels.push('ALL CLEAR');
+  }
+  byId('preview').textContent=labels.join(' / ');
   byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
   document.querySelectorAll('[data-action]').forEach(button=>{
     button.disabled=state.over||(button===holdButton&&state.holdUsed);

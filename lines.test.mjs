@@ -1,6 +1,6 @@
 /** @file @brief Falling-block regression tests. */
 import assert from 'node:assert/strict';
-import {WIDTH,HIDDEN,create,shape,fits,move,rotate,landing,hold,place,valid,legacy} from './lines.mjs';
+import {WIDTH,HIDDEN,create,shape,cells,spin,fits,move,rotate,landing,hold,place,valid,legacy} from './lines.mjs';
 const initial=create(42);
 assert.deepEqual(initial,create(42));
 assert.ok(valid(initial));
@@ -42,13 +42,61 @@ const queue=[...s.queue];
 assert.equal(hold(s),true);
 assert.equal(s.active.kind,first);
 assert.deepEqual(s.queue,queue);
+// Free rotations preserve the actual pivot, and inverse turns restore exact cells.
+for (let kind=0;kind<7;kind++) {
+  const rotation=create(5);
+  rotation.active={kind,r:0,x:3,y:HIDDEN+4};
+  const initialCells=cells(rotation.active).map(p=>p.join(',')).sort();
+  for (let i=0;i<4;i++) {
+    assert.equal(rotate(rotation,1),true);
+    assert.ok(fits(rotation,rotation.active));
+  }
+  assert.deepEqual(cells(rotation.active).map(p=>p.join(',')).sort(),initialCells);
+  assert.equal(rotate(rotation,-1),true);
+  assert.equal(rotate(rotation,1),true);
+  assert.deepEqual(cells(rotation.active).map(p=>p.join(',')).sort(),initialCells);
+}
+const directions=create(5);
+directions.active={kind:2,r:0,x:3,y:6};
+assert.equal(rotate(directions,1),true);
+assert.deepEqual(cells(directions.active).map(p=>p.join(',')).sort(),['4,6','4,7','4,8','5,7']);
+assert.equal(rotate(directions,-1),true);
+assert.equal(rotate(directions,-1),true);
+assert.deepEqual(cells(directions.active).map(p=>p.join(',')).sort(),['3,7','4,6','4,7','4,8']);
 const wall=create(5);
 wall.active={kind:0,r:1,x:WIDTH-1,y:HIDDEN};
 assert.equal(move(wall,1,0),false);
-assert.equal(rotate(wall,1),false);
-assert.equal(move(wall,-1,0),true);
 assert.equal(rotate(wall,1),true);
 assert.ok(fits(wall,wall.active));
+// All pieces are recognized in immobile pockets, not merely after any rotation.
+for (let kind=0;kind<7;kind++) {
+  const pocket=create(7);
+  pocket.active={kind,r:0,x:3,y:8};
+  pocket.board.forEach(row=>row.fill(1));
+  for (const [x,y] of cells(pocket.active)) {
+    pocket.board[y][x]=0;
+  }
+  assert.equal(spin(pocket,pocket.active),null);
+  pocket.rotated=true;
+  assert.equal(spin(pocket,pocket.active),kind);
+}
+const tSpin=create(7);
+tSpin.active={kind:2,r:0,x:3,y:tSpin.board.length-3};
+const bottom=tSpin.board.length-1;
+for (const [x,y] of [[3,bottom-2],[5,bottom-2],[3,bottom]]) {
+  tSpin.board[y][x]=1;
+}
+assert.equal(rotate(tSpin,1),true);
+assert.equal(spin(tSpin,landing(tSpin)),2);
+assert.equal(place(tSpin),true);
+assert.equal(tSpin.lastClear.spin,2);
+assert.equal(tSpin.rotated,false);
+const moving=create(7);
+moving.active={kind:2,r:0,x:3,y:6};
+assert.equal(rotate(moving,1),true);
+assert.equal(spin(moving,landing(moving)),null);
+assert.equal(move(moving,1,0),true);
+assert.equal(moving.rotated,false);
 const clear=create(7);
 clear.active={kind:0,r:1,x:0,y:HIDDEN};
 for (let y=clear.board.length-4;y<clear.board.length;y++) {
@@ -73,3 +121,34 @@ assert.equal(place(blocked),false);
 assert.equal(valid({...initial,queue:[99]}),false);
 assert.equal(legacy({seed:1,piece:0,board:Array(49).fill(0)}),true);
 assert.equal(legacy(initial),false);
+
+// Streaks count clears, not pieces; no-clear placements preserve only B2B.
+const streak=create(42);
+for (let i=0;i<2;i++) {
+  streak.board.forEach(row=>row.fill(0));
+  streak.active={kind:0,r:1,x:0,y:HIDDEN};
+  for (let y=streak.board.length-4;y<streak.board.length;y++) {
+    streak.board[y].fill(1,1);
+  }
+  assert.equal(place(streak),true);
+  assert.equal(streak.combo,i+1);
+  assert.equal(streak.backToBack,i+1);
+  assert.equal(streak.lastClear.allClear,true);
+}
+assert.equal(place(streak),true);
+assert.equal(streak.combo,0);
+assert.equal(streak.backToBack,2);
+streak.board.forEach(row=>row.fill(0));
+streak.active={kind:0,r:0,x:0,y:HIDDEN};
+streak.board.at(-1).fill(1,4);
+assert.equal(place(streak),true);
+assert.equal(streak.combo,1);
+assert.equal(streak.backToBack,0);
+const old=JSON.parse(JSON.stringify(initial));
+for (const key of ['rotated','combo','backToBack','lastClear']) {
+  delete old[key];
+}
+assert.ok(valid(old));
+assert.equal(place(old),true);
+assert.ok(valid(old));
+assert.equal(valid({...initial,combo:-1}),false);
