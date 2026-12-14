@@ -209,6 +209,9 @@ header>span{white-space:nowrap}
 
 /* Keep touch gestures on the game surface. Preserve document overflow as an
    accessibility fallback for exceptional viewport sizes, zoom and keyboards. */
+/* Disable double-tap zoom, including independently scrollable surfaces,
+   while keeping native panning and pinch zoom outside game boards. */
+html,body,.help-dialog,.mine-scroll{touch-action:manipulation}
 @media(any-pointer:coarse){
   html,body{overscroll-behavior:none}
 }

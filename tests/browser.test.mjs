@@ -110,6 +110,13 @@ async function fitsViewport(page) {
   }
   assert.ok(fits,'Game must fit mobile viewport: '+page.url()+' '+JSON.stringify(page.viewportSize()));
   assert.equal(await page.evaluate(()=>getComputedStyle(document.documentElement).overscrollBehavior),'none');
+  assert.ok(await page.evaluate(()=>{
+    const allowsPinch=element=>['manipulation','pan-x pan-y pinch-zoom'].includes(getComputedStyle(element).touchAction);
+    const board=document.querySelector('#board,#route-board,#mine-board,#research-board');
+    const scroll=board.closest('.mine-scroll');
+    return allowsPinch(document.documentElement)&&allowsPinch(document.body)&&
+      getComputedStyle(board).touchAction==='none'&&(!scroll||allowsPinch(scroll));
+  }),'Disable double-tap zoom without restricting pinch zoom outside the board');
   if (await page.locator('.lines-previews').count()) {
     assert.ok(await page.locator('.lines-previews').evaluate(previews=>{
       const panel=previews.closest('.board-panel').getBoundingClientRect();
@@ -171,6 +178,7 @@ async function helpDialogs(page,touch) {
     assert.ok(await dialog.evaluate(element=>element.matches(':modal')));
     assert.ok(await dialog.locator('ul,ol,table').count()>0,'Structured help content');
     if (touch) {
+      assert.ok(['manipulation','pan-x pan-y pinch-zoom'].includes(await dialog.evaluate(element=>getComputedStyle(element).touchAction)),'Help must suppress double-tap zoom and retain native scrolling');
       assert.ok(await dialog.evaluate(element=>element.scrollHeight<=element.clientHeight+1),'Normal help content must fit');
     }
     await page.keyboard.press('ArrowUp');

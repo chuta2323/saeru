@@ -5,11 +5,12 @@ import {once} from 'node:events';
 import {chromium,webkit} from 'playwright';
 import {placementHistory} from '../session.mjs';
 import {validSnapshot} from '../chain.mjs';
+import {VERSION} from '../game-ui.mjs';
 
 const BASELINE=process.env.SAERU_BASELINE_DIR;
 const baselineVersion=process.env.SAERU_BASELINE_VERSION??'1.0.0';
 const PORT=8766,ORIGIN='http://127.0.0.1:'+PORT+'/',URL=ORIGIN+'app/';
-const NEW_CACHE='saeru-v2.1.0';
+const NEW_CACHE='saeru-v'+VERSION;
 const KEY='saeru.session.v1';
 assert.ok(BASELINE,'Set SAERU_BASELINE_DIR to a v1.0.0 checkout');
 let server;
@@ -137,16 +138,16 @@ for (const engine of [chromium,webkit]) {
         const probe=await context.newPage();
         await probe.goto(ORIGIN);
         assert.equal(await probe.evaluate(()=>navigator.serviceWorker.controller),null);
-        assert.match(await (await fetch(URL+'sw.js',{cache:'no-store'})).text(),/CACHE_PREFIX\+'2\.0\.0'/);
+        assert.ok((await (await fetch(URL+'sw.js',{cache:'no-store'})).text()).includes("CACHE_PREFIX+'"+VERSION+"'"));
         await page.close();
-        await waitResolved(probe,async({url,cacheName})=>{
+        await waitResolved(probe,async({url,cacheName,version})=>{
           const reg=await navigator.serviceWorker.getRegistration(url);
           const keys=await caches.keys();
           if (reg?.active?.state!=='activated'||reg.waiting||reg.installing||keys.some(key=>key.startsWith('saeru-v')&&key!==cacheName)||!keys.includes(cacheName)) return false;
           const cache=await caches.open(cacheName);
           const asset=await cache.match(new URL('game-ui.mjs',url));
-          return !!asset&&(await asset.text()).includes('VERSION="2.1.0"');
-        },{url:URL,cacheName:NEW_CACHE},'new worker activated with new cached assets');
+          return !!asset&&(await asset.text()).includes('VERSION="'+version+'"');
+        },{url:URL,cacheName:NEW_CACHE,version:VERSION},'new worker activated with new cached assets');
         assert.deepEqual(await session(probe),before);
         await probe.close();
         page=await context.newPage();
@@ -155,8 +156,8 @@ for (const engine of [chromium,webkit]) {
           await page.waitForURL(URL+path);
         }
         await controlled(page);
-        await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('v2.1.0 · '));
-        assert.match(await page.locator('footer').textContent(),/^v2\.0\.0 · /);
+        await page.waitForFunction(version=>document.querySelector('footer')?.textContent.startsWith('v'+version+' · '),VERSION);
+        assert.ok((await page.locator('footer').textContent()).startsWith('v'+VERSION+' · '));
         await restored(page,migratedBefore);
         await stop();
         assert.equal(await fetch(URL).then(()=>true,()=>false),false);
