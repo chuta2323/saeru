@@ -204,6 +204,9 @@ try {
       }
     });
     const activate=locator=>viewport.width<600?locator.tap():locator.click();
+    // Keep the existing CHAIN action fixture deterministic.
+    await page.locator('#seed').fill('1');
+    await page.locator('#reset').click();
     // Preview tokens use the same palette as the board, with unchanged numeric IDs.
     const palette=['','rgb(240, 107, 107)','rgb(101, 201, 107)','rgb(108, 169, 242)','rgb(245, 214, 91)'];
     await page.locator('#queue .token').first().waitFor();
@@ -489,6 +492,8 @@ try {
     await compactGame(page,'LINES');
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) await mobileSizes(page);
+    assert.equal(await page.locator('.lines-previews > canvas').count(),2);
+    assert.ok(await page.locator('#lines-held').evaluate(held=>held.getBoundingClientRect().bottom<document.getElementById('lines-next').getBoundingClientRect().top));
     const initialLines=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
     await page.keyboard.press('ArrowRight');
     assert.notEqual(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialLines);
@@ -596,6 +601,36 @@ try {
       if (viewport.width<600) {
         await fitsViewport(page);
       }
+    }
+    // Exercise new games with a controlled source of distinct seeds, also offline.
+    await page.addInitScript(()=>{
+      Object.defineProperty(Crypto.prototype,'getRandomValues',{configurable:true,value(array){
+        const seed=Number(sessionStorage.getItem('test.seed')||1000)+1;
+        sessionStorage.setItem('test.seed',String(seed));
+        array[0]=seed;
+        return array;
+      }});
+    });
+    for(const [file,game] of [['index.html','chain'],['route.html','route'],['mine.html','mine'],['lines.html','lines'],['merge.html','merge']]) {
+      await page.goto(URL+file+'?offline=1');
+      await page.locator('#undo').waitFor();
+      const seed=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.seed);
+      assert.equal(await page.locator('#seed').inputValue(),String(seed));
+      assert.equal(seed,Number(await page.evaluate(()=>sessionStorage.getItem('test.seed'))));
+      await page.reload();
+      await page.locator('#undo').waitFor();
+      assert.equal(await page.locator('#seed').inputValue(),String(seed));
+      await page.locator('#seed').fill('12345');
+      await page.locator('#reset').click();
+      assert.equal(await page.locator('#seed').inputValue(),'12345');
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.seed),12345);
+      await page.locator('#seed').fill('');
+      await page.locator('#reset').click();
+      const fresh=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.seed);
+      assert.notEqual(fresh,12345);
+      assert.equal(fresh,Number(await page.evaluate(()=>sessionStorage.getItem('test.seed'))));
+      assert.equal(await page.locator('#seed').inputValue(),String(fresh));
+      assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).game),game);
     }
     assert.deepEqual(errors,[]);
     await context.close();

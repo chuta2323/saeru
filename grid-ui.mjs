@@ -1,5 +1,5 @@
 /** @file @brief Shared provisional grid input and committed turn history. */
-import {restoreSession,saveSession} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI} from './game-ui.mjs';
 const HISTORY_LIMIT=100;
@@ -7,7 +7,7 @@ const HISTORY_LIMIT=100;
 export function setupGrid(engine) {
   setupGameUI();
   const game=document.body.dataset.game,byId=id=>document.getElementById(id),board=byId('research-board');
-  let state=engine.create(),past=[],future=[],selection=[],cursor=0,candidate=null;
+  let state=engine.create(randomSeed()),past=[],future=[],selection=[],cursor=0,candidate=null;
   /** @brief Restore committed state and history. */
   function restore() {
     try {
@@ -102,10 +102,10 @@ export function setupGrid(engine) {
   byId('redo').addEventListener('click',()=>history(false));
   byId('reset').addEventListener('click',()=>{
     const input=byId('seed');
-    if (helpOpen()||!input.checkValidity()||input.value==='') {
+    if (helpOpen()||!input.checkValidity()) {
       input.reportValidity();return;
     }
-    state=engine.create(Number(input.value));past=[];future=[];selection=[];cursor=0;render();save();
+    state=engine.create(startSeed(input));past=[];future=[];selection=[];cursor=0;render();save();
   });
   document.addEventListener('keydown',event=>{
     if (helpOpen()||event.target instanceof HTMLInputElement) return;

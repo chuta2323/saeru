@@ -1,6 +1,6 @@
 /** @file @brief Browser interface and reversible session history. */
 import {create,cells,move,rotate,place,validSnapshot,WIDTH,HEIGHT,HIDDEN} from './chain.mjs';
-import {restoreSession,saveSession} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI} from './game-ui.mjs';
 setupGameUI();
@@ -16,7 +16,7 @@ const SYMBOLS=['','●','▲','■','◆'];
 const byId=(id)=>document.getElementById(id);
 const canvas=byId('board');
 const context=canvas.getContext('2d');
-let state=create(1);
+let state=create(randomSeed());
 let past=[];
 let future=[];
 let pendingSave=false;
@@ -246,11 +246,11 @@ function history(backward) {
 function reset() {
   if (playingChain) return;
   const input=byId('seed');
-  if (!input.checkValidity() || input.value==='') {
+  if (!input.checkValidity()) {
     input.reportValidity();
     return;
   }
-  state=create(Number(input.value));
+  state=create(startSeed(input));
   past=[];
   future=[];
   render();

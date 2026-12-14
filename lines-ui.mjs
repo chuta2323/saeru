@@ -1,6 +1,6 @@
 /** @file @brief Falling-block interface and reversible local history. */
 import * as engine from './lines.mjs';
-import {loadSession,restoreSession,saveSession} from './session.mjs';
+import {loadSession,restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI} from './game-ui.mjs';
 setupGameUI();
@@ -12,7 +12,7 @@ const NAMES=['I','O','T','S','Z','J','L'];
 const PALETTE=['#53c9e4','#efd14e','#a975df','#62c879','#eb666e','#557de1','#ef9b52'];
 const LEGACY_COLOR='#647990';
 const byId=id=>document.getElementById(id);
-const canvas=byId('board'),ctx=canvas.getContext('2d'),preview=byId('lines-preview'),pctx=preview.getContext('2d');
+const canvas=byId('board'),ctx=canvas.getContext('2d'),heldCanvas=byId('lines-held'),nextCanvas=byId('lines-next');
 const holdButton=document.createElement('button');
 holdButton.className='icon-button lines-hold';
 holdButton.dataset.action='hold';
@@ -20,7 +20,7 @@ holdButton.textContent='HOLD';
 holdButton.setAttribute('aria-label','HOLD (W)');
 holdButton.title='HOLD (W)';
 document.querySelector('.session-bar').append(holdButton);
-let state=engine.create(),past=[],future=[],blockedSave=false,migrated=false;
+let state=engine.create(randomSeed()),past=[],future=[],blockedSave=false,migrated=false;
 let repeating=null,timer=null;
 /** @brief Restore saved state, archiving incompatible earlier rules. */
 function restore() {
@@ -72,13 +72,22 @@ function tile(c,x,y,size,mode,kind) {
   c.fillStyle='#1b2033';
   c.fillRect(x+size*.4,y+size*.4,size*.2,size*.2);
 }
-/** @brief Draw a preview. @param [in] kind Shape ID or null @param [in] top Top coordinate */
-function mini(kind,top) {
+/** @brief Draw a preview. @param [in] context Canvas context @param [in] kind Shape ID or null @param [in] top Top coordinate */
+function mini(context,kind,top) {
   if (kind===null) return;
   const points=engine.shape(kind),size=16,width=Math.max(...points.map(p=>p[0]))+1;
   for (const [x,y] of points) {
-    tile(pctx,(preview.width-width*size)/2+x*size,top+y*size,size,'active',kind);
+    tile(context,(context.canvas.width-width*size)/2+x*size,top+y*size,size,'active',kind);
   }
+}
+/** @brief Draw a separate preview frame. @param [in] canvas Preview canvas @param [in] label Heading @param [in] kinds Piece IDs */
+function renderPreview(canvas,label,kinds) {
+  const context=canvas.getContext('2d');
+  context.fillStyle='#1b2033';context.fillRect(0,0,canvas.width,canvas.height);
+  context.font='600 12px system-ui';context.textAlign='center';context.fillStyle='#b2bdd6';
+  context.fillText(label,canvas.width/2,16);
+  kinds.forEach((kind,i)=>mini(context,kind,24+i*54));
+  canvas.setAttribute('aria-label',label+' '+kinds.map(kind=>kind===null?'なし':NAMES[kind]).join(' '));
 }
 /** @brief Render field, landing outline, preview and controls. */
 function render() {
@@ -107,12 +116,8 @@ function render() {
       }
     }
   }
-  pctx.fillStyle='#1b2033';pctx.fillRect(0,0,preview.width,preview.height);
-  pctx.font='600 12px system-ui';pctx.textAlign='center';pctx.fillStyle='#b2bdd6';
-  pctx.fillText('HOLD',48,16);mini(state.held,24);
-  pctx.fillStyle='#b2bdd6';pctx.fillText('NEXT',48,82);
-  state.queue.forEach((kind,i)=>mini(kind,92+i*54));
-  preview.setAttribute('aria-label','HOLD '+(state.held===null?'なし':NAMES[state.held])+'、NEXT '+state.queue.map(k=>NAMES[k]).join(' '));
+  renderPreview(heldCanvas,'HOLD',[state.held]);
+  renderPreview(nextCanvas,'NEXT',state.queue);
   canvas.setAttribute('aria-label','LINES盤面、得点 '+state.score+(state.over?'、ゲームオーバー':'、操作中 '+NAMES[state.active.kind]));
   for (const key of ['score','turns','cleared']) {
     byId(key).textContent=state[key];
@@ -150,13 +155,13 @@ function reset() {
   if (helpOpen()) return;
   stop();
   const input=byId('seed');
-  if (!input.checkValidity()||input.value==='') {
+  if (!input.checkValidity()) {
     input.reportValidity();return;
   }
   if (blockedSave) {
     blockedSave=false;byId('storage').textContent='';
   }
-  state=engine.create(Number(input.value));past=[];future=[];render();save();
+  state=engine.create(startSeed(input));past=[];future=[];render();save();
 }
 const KEYS={arrowleft:'left',arrowright:'right',arrowdown:'down',arrowup:'drop',a:'ccw',d:'cw',w:'hold'};
 const REPEAT=new Set(['left','right','down']);

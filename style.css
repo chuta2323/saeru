@@ -188,10 +188,13 @@ header>span{white-space:nowrap}
 /* Independent falling-block field and preview. */
 .lines-field{display:flex;align-items:flex-start;justify-content:center;gap:8px;width:100%}
 [data-game=lines] #board{width:min(240px,calc(100% - 80px));aspect-ratio:1/2;height:auto;min-width:0}
-#lines-preview{width:72px;max-width:72px;aspect-ratio:4/11;height:auto;flex-shrink:0;border-radius:4px}
+.lines-previews{display:flex;flex-direction:column;gap:6px;width:72px;flex-shrink:0}
+.lines-previews canvas{width:100%;height:auto;border-radius:4px;display:block}
+#lines-held{aspect-ratio:3/2}
+#lines-next{aspect-ratio:12/25}
 .lines-hold{font-size:.8rem;font-weight:650}
 @media(max-width:620px),(max-width:950px) and (max-height:500px) and (orientation:landscape){
   .lines-field{container-type:size;height:100%;min-width:0;min-height:0}
   [data-game=lines] #board{width:min(240px,calc(100% - 80px),calc(100cqh / 2));height:auto}
-  #lines-preview{width:min(72px,calc(100cqh * 4 / 11))}
+  .lines-previews{width:min(72px,calc((100cqh - 6px) * 4 / 11))}
 }

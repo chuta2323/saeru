@@ -4,6 +4,25 @@ const GAME_PAGES={chain:'index.html',route:'route.html',mine:'mine.html',lines:'
 const LEGACY_KEYS=['saeru.chain.v1','saeru.route.v1','saeru.mine.v1','saeru.block.v1','saeru.merge.v1'];
 
 /**
+ * @brief Choose an unsigned 32-bit seed for a fresh game.
+ * @return Random seed
+ */
+export function randomSeed() {
+  return globalThis.crypto.getRandomValues(new Uint32Array(1))[0];
+}
+
+/**
+ * @brief Resolve a validated seed input, choosing randomly when empty.
+ * @param [in,out] input Seed input, updated with the chosen value
+ * @return Seed
+ */
+export function startSeed(input) {
+  const seed=input.value===''?randomSeed():Number(input.value);
+  input.value=String(seed);
+  return seed;
+}
+
+/**
  * @brief Restore a session only if it belongs to the requested game.
  * @param [in] game Game identifier
  * @return Saved session or null

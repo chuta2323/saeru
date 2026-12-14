@@ -1,6 +1,6 @@
 /** @file @brief Accessible pointer and keyboard path planning interface. */
 import {create,validSnapshot,valid,adjacent,swap,matches,commit,WIDTH,HEIGHT} from './route.mjs';
-import {restoreSession,saveSession} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI} from './game-ui.mjs';
 setupGameUI();
@@ -10,7 +10,7 @@ const PATH_LIMIT=2048;
 const COLORS=['','#e7aa65','#72c4b1','#a9a2eb','#e7a3c2','#8bb8e8','#d7da8a'];
 const byId=id=>document.getElementById(id);
 const grid=byId('route-board');
-let state=create(1),past=[],future=[];
+let state=create(randomSeed()),past=[],future=[];
 let draft=null,path=[],cursor=0,pointer=null;
 const buttons=[];
 
@@ -252,11 +252,11 @@ byId('undo').addEventListener('click',()=>history(true));
 byId('redo').addEventListener('click',()=>history(false));
 byId('reset').addEventListener('click',()=>{
   const input=byId('seed');
-  if(!input.checkValidity()||input.value==='') {
+  if(!input.checkValidity()) {
     input.reportValidity();
     return;
   }
-  state=create(Number(input.value));
+  state=create(startSeed(input));
   past=[];
   future=[];
   cursor=0;

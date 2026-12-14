@@ -1,6 +1,6 @@
 /** @file @brief Keyboard, touch and reversible mine deduction interface. */
 import {create,reveal,flag,number,validSnapshot} from './mine.mjs';
-import {restoreSession,saveSession} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI} from './game-ui.mjs';
 setupGameUI();
@@ -12,7 +12,7 @@ const FLAG_ICON='<svg class="mine-symbol" viewBox="0 0 24 24" aria-hidden="true"
 const MINE_ICON='<svg class="mine-symbol" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 2l3 4 5 1-1 5 2 4-5 2-4 4-4-4-5-2 2-4-1-5 5-1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg>';
 const byId=id=>document.getElementById(id);
 const grid=byId('mine-board');
-let state=create(),past=[],future=[],cursor=0,buttons=[];
+let state=create(randomSeed()),past=[],future=[],cursor=0,buttons=[];
 let press=null;
 
 /** @brief Restore a saved session. */
@@ -206,10 +206,10 @@ byId('redo').addEventListener('click',()=>history(false));
 byId('reset').addEventListener('click',()=>{
   cancelPress();
   const input=byId('seed');
-  if(!input.checkValidity()||input.value==='') {
+  if(!input.checkValidity()) {
     input.reportValidity();return;
   }
-  state=create(Number(input.value),byId('level').value);past=[];future=[];cursor=0;render();save();
+  state=create(startSeed(input),byId('level').value);past=[];future=[];cursor=0;render();save();
 });
 document.addEventListener('keydown',event=>{
   if (helpOpen()) return;

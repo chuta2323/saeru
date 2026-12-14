@@ -1,6 +1,6 @@
 /** @file @brief Verify single-slot persistence and legacy migration. */
 import assert from 'node:assert/strict';
-import {loadSession,saveSession,resumePage,restoreSession} from './session.mjs';
+import {loadSession,saveSession,resumePage,restoreSession,randomSeed,startSeed} from './session.mjs';
 const store=new Map();
 globalThis.localStorage={
   getItem:key=>store.get(key)??null,
@@ -38,3 +38,27 @@ assert.deepEqual(restoreSession('route',valid,100),{state:{turns:3},past:[],futu
 saveSession('route',{state:{turns:3},past:[{turns:1},{turns:2}],future:null});
 assert.deepEqual(restoreSession('route',valid,1),{state:{turns:3},past:[{turns:2}],future:[]});
 console.log('Single session persistence tests passed.');
+
+const originalCrypto=Object.getOwnPropertyDescriptor(globalThis,'crypto');
+let nextSeed=4000000000;
+try {
+  Object.defineProperty(globalThis,'crypto',{configurable:true,value:{getRandomValues:array=>{
+    array[0]=nextSeed++;
+    return array;
+  }}});
+  assert.equal(randomSeed(),4000000000);
+  const input={value:''};
+  assert.equal(startSeed(input),4000000001);
+  assert.equal(input.value,'4000000001');
+  assert.equal(startSeed(input),4000000001);
+  input.value='0';
+  assert.equal(startSeed(input),0);
+  input.value='';
+  assert.equal(startSeed(input),4000000002);
+} finally {
+  if (originalCrypto) {
+    Object.defineProperty(globalThis,'crypto',originalCrypto);
+  } else {
+    delete globalThis.crypto;
+  }
+}
