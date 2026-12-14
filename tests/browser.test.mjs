@@ -109,6 +109,7 @@ async function fitsViewport(page) {
       return bounds.width>0&&bounds.bottom<=panel.bottom+1&&bounds.right<=panel.right+1&&Math.abs(bounds.top-board.top)<=1&&Math.abs(bounds.bottom-board.bottom)<=1;
     }),'HOLD, NEXT and lamps must fit the mobile board panel');
     assert.ok(await page.locator('.lines-lamp:not(.lines-ren)').evaluateAll(lamps=>lamps.every(lamp=>{const {width,height}=lamp.getBoundingClientRect();return width>0&&Math.abs(width-height)<=1;})),'Non-REN lamps must stay square on mobile');
+    assert.ok(await page.locator('.lines-lamps').evaluate(group=>{const bounds=group.getBoundingClientRect(),panel=group.parentElement.getBoundingClientRect();return Math.abs(bounds.width-panel.width)<=1&&Math.abs(bounds.bottom-panel.bottom)<=1;}),'Achievement lamps must fit the mobile sidebar');
   }
   const infoRow=await page.evaluate(()=>{
     const rect=selector=>document.querySelector(selector).getBoundingClientRect();
@@ -531,7 +532,8 @@ try {
     assert.equal(await page.locator('.metrics #ren').count(),0);
     assert.ok(await page.locator('.lines-lamps').evaluate(group=>{const [a,b,c,d,e]=[...group.children].map(node=>node.getBoundingClientRect());return a.top===b.top&&a.bottom<c.top&&c.bottom<d.top&&d.top===e.top&&c.width>a.width;}),'Achievement lamps must have three rows');
     assert.ok(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().width>80),'Preview should be enlarged in the default viewport');
-    assert.ok(await page.locator('.lines-lamp:not(.lines-ren)').evaluateAll(lamps=>lamps.every(lamp=>{const {width,height}=lamp.getBoundingClientRect();return width>0&&width<=23.5&&Math.abs(width-height)<=1;})),'Non-REN achievement lamps must remain compact squares');
+    assert.ok(await page.locator('.lines-lamp:not(.lines-ren)').evaluateAll(lamps=>lamps.every(lamp=>{const {width,height}=lamp.getBoundingClientRect();return width>0&&Math.abs(width-height)<=1;})),'Non-REN achievement lamps must be squares');
+    assert.ok(await page.locator('.lines-lamps').evaluate(group=>{const bounds=group.getBoundingClientRect(),panel=group.parentElement.getBoundingClientRect(),first=group.firstElementChild.getBoundingClientRect(),last=group.lastElementChild.getBoundingClientRect();return Math.abs(bounds.width-panel.width)<=1&&Math.abs(bounds.bottom-panel.bottom)<=1&&Math.abs(first.top-bounds.top)<=1&&Math.abs(last.bottom-bounds.bottom)<=1&&Math.abs(first.left-bounds.left)<=1&&Math.abs(last.right-bounds.right)<=1;}),'Achievement lamps must fill the sidebar without unused margins');
     assert.ok(await page.locator('.lines-ren').evaluate(lamp=>{const {width,height}=lamp.getBoundingClientRect();return width>height;}),'REN must remain horizontal');
     assert.equal(await page.locator('#b2b-lamp svg text').textContent(),'B2B');
     assert.equal(await page.locator('#spin-lamp svg text').count(),0);

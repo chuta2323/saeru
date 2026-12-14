@@ -11,7 +11,7 @@ import {validSnapshot} from '../chain.mjs';
 
 const BASELINE=process.env.SAERU_BASELINE_DIR;
 const PORT=8766,ORIGIN='http://127.0.0.1:'+PORT+'/',URL=ORIGIN+'app/';
-const NEW_CACHE='saeru-v1.3.8';
+const NEW_CACHE='saeru-v1.3.9';
 const KEY='saeru.session.v1';
 assert.ok(BASELINE,'Set SAERU_BASELINE_DIR to a v1.0.0 checkout');
 let server,webRoot;
@@ -130,7 +130,7 @@ for (const engine of [chromium,webkit]) {
         const probe=await context.newPage();
         await probe.goto(ORIGIN);
         assert.equal(await probe.evaluate(()=>navigator.serviceWorker.controller),null);
-        assert.match(await (await fetch(URL+'sw.js',{cache:'no-store'})).text(),/CACHE_PREFIX\+'1\.3\.8'/);
+        assert.match(await (await fetch(URL+'sw.js',{cache:'no-store'})).text(),/CACHE_PREFIX\+'1\.3\.9'/);
         await page.close();
         await waitResolved(probe,async({url,cacheName})=>{
           const reg=await navigator.serviceWorker.getRegistration(url);
@@ -138,7 +138,7 @@ for (const engine of [chromium,webkit]) {
           if (reg?.active?.state!=='activated'||reg.waiting||reg.installing||keys.includes('saeru-v1.0.0')||keys.includes('saeru-v1.0.0-public.1')||!keys.includes(cacheName)) return false;
           const cache=await caches.open(cacheName);
           const asset=await cache.match(new URL('game-ui.mjs',url));
-          return !!asset&&(await asset.text()).includes('VERSION="1.3.8"');
+          return !!asset&&(await asset.text()).includes('VERSION="1.3.9"');
         },{url:URL,cacheName:NEW_CACHE},'new worker activated with new cached assets');
         assert.deepEqual(await session(probe),before);
         await probe.close();
@@ -148,8 +148,8 @@ for (const engine of [chromium,webkit]) {
           await page.waitForURL(URL+path);
         }
         await controlled(page);
-        await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('v1.3.8 · '));
-        assert.match(await page.locator('footer').textContent(),/^v1\.3\.8 · /);
+        await page.waitForFunction(()=>document.querySelector('footer')?.textContent.includes('v1.3.9 · '));
+        assert.match(await page.locator('footer').textContent(),/^v1\.3\.9 · /);
         await restored(page,migratedBefore);
         await stop();
         assert.equal(await fetch(URL).then(()=>true,()=>false),false);
