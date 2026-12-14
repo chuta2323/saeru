@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {chromium,webkit} from 'playwright';
+import {VERSION} from '../game-ui.mjs';
 
 const PORT=8765;
 const URL='http://127.0.0.1:'+PORT+'/';
@@ -84,7 +85,7 @@ async function compactGame(page,name) {
   if (name!=='MINES') {
     assert.equal(await page.locator('.game-progress').textContent(),'');
   }
-  assert.match(await page.locator('footer').textContent(),/^v1\.0\.0 · /);
+  assert.ok((await page.locator('footer').textContent()).startsWith('v'+VERSION+' · '));
 }
 
 /**

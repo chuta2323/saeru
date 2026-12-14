@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
 import {dirname,relative,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {gameMarkup} from '../game-ui.mjs';
+import {gameMarkup,VERSION} from '../game-ui.mjs';
 const ROOT=fileURLToPath(new URL('../',import.meta.url));
 const PAGES=['index.html','route.html','mine.html','lines.html','merge.html'];
 const read=path=>readFileSync(resolve(ROOT,path),'utf8');
 const worker=read('sw.js');
+assert.match(VERSION,/^\d+\.\d+\.\d+$/);
+assert.ok(worker.includes("CACHE_PREFIX+'"+VERSION+"'"),'Cache version must match the displayed app version');
+assert.ok(read('README.md').includes('v'+VERSION+' は次の5ゲーム'),'README version must match');
 const assets=worker.match(/const ASSETS=\[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s=>s.slice(1,-1));
 const visited=new Set();
 
@@ -103,7 +106,7 @@ for(const page of PAGES) {
   for (const [id,unit] of Object.entries(scoreUnits[page])) {
     assert.ok(html.includes('<span class="metric-unit">'+unit+'</span>') && html.match(new RegExp('<strong id="'+id+'">[0-9]+</strong><span class="metric-unit">')),page+' metric: '+id);
   }
-  assert.ok(html.includes('v1.0.0 · '),page+' version');
+  assert.ok(html.includes('v'+VERSION+' · '),page+' version');
   assert.ok(html.indexOf('<div class="game-info">')<html.indexOf('<div class="board-panel">')&&html.indexOf('<div class="board-panel">')<html.indexOf('<aside class="game-controls"'),page+' readouts, board, controls order');
   if (page==='mine.html') {
     assert.ok(!html.includes('id="mode"'),'No flag mode button');
