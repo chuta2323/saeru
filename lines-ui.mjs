@@ -1,4 +1,251 @@
-/** @file @brief Bind placement research. */
+/** @file @brief Falling-block interface and reversible local history. */
 import * as engine from './lines.mjs';
-import {setupGrid} from './grid-ui.mjs';
-setupGrid(engine);
+import {loadSession,restoreSession,saveSession} from './session.mjs';
+import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
+import {setupGameUI} from './game-ui.mjs';
+setupGameUI();
+const GAME='lines';
+const HISTORY_LIMIT=100;
+const LEGACY_KEY='saeru.lines.placement.archive.v1';
+const CELL=24;
+const NAMES=['I','O','T','S','Z','J','L'];
+const byId=id=>document.getElementById(id);
+const canvas=byId('board'),ctx=canvas.getContext('2d'),preview=byId('lines-preview'),pctx=preview.getContext('2d');
+const holdButton=document.createElement('button');
+holdButton.className='icon-button lines-hold';
+holdButton.dataset.action='hold';
+holdButton.textContent='HOLD';
+holdButton.setAttribute('aria-label','HOLD (H)');
+document.querySelector('.session-bar').append(holdButton);
+let state=engine.create(),past=[],future=[],blockedSave=false,migrated=false;
+let repeating=null,timer=null;
+/** @brief Restore saved state, archiving incompatible earlier rules. */
+function restore() {
+  try {
+    const saved=loadSession(GAME);
+    if (engine.legacy(saved?.state)) {
+      state=engine.create(saved.state.seed);
+      if (!localStorage.getItem(LEGACY_KEY)) {
+        localStorage.setItem(LEGACY_KEY,JSON.stringify(saved));
+      }
+      migrated=true;return;
+    }
+    const restored=restoreSession(GAME,engine.valid,HISTORY_LIMIT);
+    if (restored) {
+      ({state,past,future}=restored);
+    }
+  } catch {
+    blockedSave=true;
+    byId('storage').textContent='保存データを読み込めませんでした。開始ボタンで新規開始できます。';
+  }
+}
+/** @brief Persist state and history. */
+function save() {
+  if (blockedSave) return;
+  try {
+    saveSession(GAME,{state,past,future});
+    if (byId('storage').textContent==='端末内保存に失敗しました。') {
+      byId('storage').textContent='';
+    }
+  } catch {
+    byId('storage').textContent='端末内保存に失敗しました。';
+  }
+}
+/** @brief Draw independent cell styling.
+ * @param [in] c Canvas context
+ * @param [in] x Left
+ * @param [in] y Top
+ * @param [in] size Cell size
+ * @param [in] mode Active, locked or ghost
+ */
+function tile(c,x,y,size,mode) {
+  if (mode==='ghost') {
+    c.strokeStyle='#a7a0ff';c.setLineDash([3,3]);
+    c.strokeRect(x+4,y+4,size-8,size-8);c.setLineDash([]);return;
+  }
+  c.fillStyle=mode==='active'?'#a7a0ff':'#647990';
+  c.fillRect(x+2,y+2,size-4,size-4);
+  c.fillStyle=mode==='active'?'#e2dfff':'#b1c2d0';
+  c.fillRect(x+size*.4,y+size*.4,size*.2,size*.2);
+}
+/** @brief Draw a preview. @param [in] kind Shape ID or null @param [in] top Top coordinate */
+function mini(kind,top) {
+  if (kind===null) return;
+  const points=engine.shape(kind),size=16,width=Math.max(...points.map(p=>p[0]))+1;
+  for (const [x,y] of points) {
+    tile(pctx,(preview.width-width*size)/2+x*size,top+y*size,size,'active');
+  }
+}
+/** @brief Render field, landing outline, preview and controls. */
+function render() {
+  ctx.fillStyle='#1b2033';ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.strokeStyle='#303a53';ctx.beginPath();
+  for (let x=0;x<=engine.WIDTH;x++) {
+    ctx.moveTo(x*CELL,0);ctx.lineTo(x*CELL,canvas.height);
+  }
+  for (let y=0;y<=engine.HEIGHT;y++) {
+    ctx.moveTo(0,y*CELL);ctx.lineTo(canvas.width,y*CELL);
+  }
+  ctx.stroke();
+  for (let y=engine.HIDDEN;y<state.board.length;y++) {
+    for (let x=0;x<engine.WIDTH;x++) {
+      if (state.board[y][x]) {
+        tile(ctx,x*CELL,(y-engine.HIDDEN)*CELL,CELL,'locked');
+      }
+    }
+  }
+  if (!state.over) {
+    for (const [mode,piece] of [['ghost',engine.landing(state)],['active',state.active]]) {
+      for (const [x,y] of engine.cells(piece)) {
+        if (y>=engine.HIDDEN) {
+          tile(ctx,x*CELL,(y-engine.HIDDEN)*CELL,CELL,mode);
+        }
+      }
+    }
+  }
+  pctx.fillStyle='#1b2033';pctx.fillRect(0,0,preview.width,preview.height);
+  pctx.font='600 12px system-ui';pctx.textAlign='center';pctx.fillStyle='#b2bdd6';
+  pctx.fillText('HOLD',48,16);mini(state.held,24);
+  pctx.fillStyle='#b2bdd6';pctx.fillText('NEXT',48,82);
+  state.queue.forEach((kind,i)=>mini(kind,92+i*54));
+  preview.setAttribute('aria-label','HOLD '+(state.held===null?'なし':NAMES[state.held])+'、NEXT '+state.queue.map(k=>NAMES[k]).join(' '));
+  canvas.setAttribute('aria-label','LINES盤面、得点 '+state.score+(state.over?'、ゲームオーバー':'、操作中 '+NAMES[state.active.kind]));
+  for (const key of ['score','turns','cleared']) {
+    byId(key).textContent=state[key];
+  }
+  byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
+  document.querySelectorAll('[data-action]').forEach(button=>{
+    button.disabled=state.over||(button===holdButton&&state.holdUsed);
+  });
+}
+/** @brief Apply and record one action. @param [in] action Action name */
+function execute(action) {
+  if (helpOpen()) return;
+  const before=structuredClone(state);
+  const actions={left:()=>engine.move(state,-1,0),right:()=>engine.move(state,1,0),down:()=>engine.move(state,0,1),ccw:()=>engine.rotate(state,-1),cw:()=>engine.rotate(state,1),drop:()=>engine.place(state),hold:()=>engine.hold(state)};
+  if (!actions[action]?.()) return;
+  past.push(before);
+  if (past.length>HISTORY_LIMIT) {
+    past.shift();
+  }
+  future=[];render();save();
+  if (state.over) {
+    stop();showGameNotice('ゲームオーバー');
+  }
+}
+/** @brief Traverse history. @param [in] backward Undo direction */
+function history(backward) {
+  if (helpOpen()) return;
+  stop();
+  const source=backward?past:future,dest=backward?future:past;
+  if (!source.length) return;
+  dest.push(state);state=source.pop();render();save();
+}
+/** @brief Start from the entered seed. */
+function reset() {
+  if (helpOpen()) return;
+  stop();
+  const input=byId('seed');
+  if (!input.checkValidity()||input.value==='') {
+    input.reportValidity();return;
+  }
+  if (blockedSave) {
+    blockedSave=false;byId('storage').textContent='';
+  }
+  state=engine.create(Number(input.value));past=[];future=[];render();save();
+}
+const KEYS={arrowleft:'left',arrowright:'right',arrowdown:'down',arrowup:'drop',a:'ccw',d:'cw',h:'hold'};
+const REPEAT=new Set(['left','right','down']);
+/** @brief Stop held input. */
+function stop() {
+  clearTimeout(timer);timer=null;repeating=null;
+}
+/** @brief Start an action, optionally repeating. @param [in] action Action @param [in] token Input identity */
+function start(action,token) {
+  if (helpOpen()) return;
+  stop();execute(action);
+  if (!REPEAT.has(action)||state.over) return;
+  repeating=token;
+  /** @brief Repeat while the same input remains held. */
+  function tick() {
+    if (repeating!==token) return;
+    execute(action);
+    if (repeating===token) {
+      timer=setTimeout(tick,65);
+    }
+  }
+  timer=setTimeout(tick,170);
+}
+byId('undo').addEventListener('click',()=>history(true));
+byId('redo').addEventListener('click',()=>history(false));
+byId('reset').addEventListener('click',reset);
+document.addEventListener('keydown',event=>{
+  if (helpOpen()||event.target instanceof HTMLInputElement) return;
+  const key=event.key.toLowerCase();
+  if ((event.ctrlKey||event.metaKey)&&['z','y'].includes(key)) {
+    event.preventDefault();
+    if (!event.repeat) {
+      history(key==='z'&&!event.shiftKey);
+    }
+    return;
+  }
+  if (event.ctrlKey||event.metaKey||event.altKey||!KEYS[key]) return;
+  event.preventDefault();
+  if (!event.repeat) {
+    start(KEYS[key],key);
+  }
+});
+document.addEventListener('keyup',event=>{
+  if (repeating===event.key.toLowerCase()) {
+    stop();
+  }
+});
+document.querySelectorAll('[data-action]').forEach(button=>{
+  const action=button.dataset.action;
+  if (!REPEAT.has(action)) {
+    button.addEventListener('click',()=>start(action,null));return;
+  }
+  let pointerHandled=false;
+  button.addEventListener('keydown',event=>{
+    if (event.key==='Enter'||event.key===' ') {
+      pointerHandled=false;
+    }
+  });
+  button.addEventListener('pointerdown',event=>{
+    if (event.button!==0) return;
+    pointerHandled=true;event.preventDefault();button.setPointerCapture(event.pointerId);start(action,event.pointerId);
+  });
+  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+    button.addEventListener(type,event=>{
+      if (repeating===event.pointerId) {
+        stop();
+      }
+    });
+  }
+  button.addEventListener('click',event=>{
+    if (pointerHandled) {
+      pointerHandled=false;return;
+    }
+    if (event.detail===0) {
+      execute(action);
+    }
+  });
+});
+window.addEventListener('blur',stop);
+window.addEventListener('pagehide',stop);
+document.addEventListener('visibilitychange',stop);
+setupHelp(stop);
+restore();byId('seed').value=state.seed;render();save();
+if (migrated) {
+  showGameNotice('LINESのルールが変わりました','旧盤面と履歴は端末内に退避し、同じシードで新しいゲームを開始しました。');
+}
+window.addEventListener('pageshow',event=>{
+  if (event.persisted) {
+    location.reload();
+  }
+});
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js').catch(()=>{
+    byId('storage').textContent='オフライン準備に失敗しました。';
+  });
+}

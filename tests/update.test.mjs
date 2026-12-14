@@ -9,7 +9,7 @@ import {chromium,webkit} from 'playwright';
 
 const BASELINE=process.env.SAERU_BASELINE_DIR;
 const PORT=8766,ORIGIN='http://127.0.0.1:'+PORT+'/',URL=ORIGIN+'app/';
-const NEW_CACHE='saeru-v1.0.0-public.1';
+const NEW_CACHE='saeru-v1.0.0-lines.1';
 const KEY='saeru.session.v1';
 assert.ok(BASELINE,'Set SAERU_BASELINE_DIR to a v1.0.0 checkout');
 let server,webRoot;
@@ -126,7 +126,7 @@ for (const engine of [chromium,webkit]) {
         const probe=await context.newPage();
         await probe.goto(ORIGIN);
         assert.equal(await probe.evaluate(()=>navigator.serviceWorker.controller),null);
-        assert.match(await (await fetch(URL+'sw.js',{cache:'no-store'})).text(),/CACHE_PREFIX\+'1\.0\.0-public\.1'/);
+        assert.match(await (await fetch(URL+'sw.js',{cache:'no-store'})).text(),/CACHE_PREFIX\+'1\.0\.0-lines\.1'/);
         await page.close();
         await waitResolved(probe,async({url,cacheName})=>{
           const reg=await navigator.serviceWorker.getRegistration(url);

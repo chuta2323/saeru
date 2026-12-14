@@ -82,7 +82,7 @@ for(const page of PAGES) {
   }
   const scoreUnits={
     "merge.html":{"score":"Pt.","turns":"Turn","merges":"Pcs."},
-    "lines.html":{"score":"Pt.","turns":"Turn","cleared":"Cells"},
+    "lines.html":{"score":"Pt.","turns":"Turn","cleared":"Lines"},
     "index.html": {
       "score": "Pt.",
       "lines": "Pcs.",

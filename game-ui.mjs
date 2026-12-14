@@ -5,7 +5,7 @@ const HISTORY="<button id=\"undo\" class=\"icon-button\" aria-label=\"元に戻�
 const FOOTER="v1.0.0 · 独立した研究用パズル・公式作品との互換性なし";
 const METRICS={
   merge:[["score","得点","Pt.",0],["turns","操作数","Turn",0],["merges","合成数","Pcs.",0]],
-  lines:[["score","得点","Pt.",0],["turns","配置数","Turn",0],["cleared","消去数","Cells",0]],
+  lines:[["score","得点","Pt.",0],["turns","配置数","Turn",0],["cleared","消去行数","Lines",0]],
   "chain": [
     [
       "score",

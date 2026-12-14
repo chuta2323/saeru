@@ -1,33 +1,62 @@
-/** @file @brief Verify deterministic placement and simultaneous clearing. */
+/** @file @brief Falling-block regression tests. */
 import assert from 'node:assert/strict';
-import {SIZE,create,commit,cells,select,ended,valid} from './lines.mjs';
+import {WIDTH,HIDDEN,create,shape,fits,move,rotate,landing,hold,place,valid,legacy} from './lines.mjs';
 const initial=create(42);
 assert.deepEqual(initial,create(42));
 assert.ok(valid(initial));
-const state=create(1);
-state.piece=0;
-assert.deepEqual(cells(state,0),[0]);
-assert.deepEqual(select(state,[],0),[0]);
-assert.deepEqual(select(state,[0],0),[]);
-assert.equal(commit(state,[]),null);
-assert.equal(commit(state,[-1]),null);
-state.piece=1;
-assert.equal(commit(state,[SIZE-1]),null);
-state.piece=0;
-for (let i=1;i<SIZE;i++) {
-  state.board[i]=1;state.board[i*SIZE]=1;
+assert.equal(initial.queue.length,3);
+for (let k=0;k<7;k++) {
+  for (let r=0;r<4;r++) {
+    assert.equal(new Set(shape(k,r).map(p=>p.join(','))).size,4);
+  }
 }
-state.board[SIZE+1]=1;
-const before=structuredClone(state),next=commit(state,[0]);
-assert.deepEqual(state,before);
-assert.equal(next.cleared,13);
-assert.equal(next.score,131);
-assert.equal(next.turns,1);
-assert.deepEqual(next.board,Array.from({length:SIZE**2},(_,i)=>Number(i===SIZE+1)));
-assert.deepEqual(next,commit(state,[0]));
-assert.equal(commit(state,[1]),null);
-state.board.fill(1);
-assert.equal(ended(state),true);
-assert.equal(commit(state,[0]),null);
-assert.equal(ended(initial),false);
-assert.equal(valid({...initial,piece:99}),false);
+const bag=create(72),drawn=[];
+for (let i=0;i<14;i++) {
+  drawn.push(bag.active.kind);
+  bag.board.forEach(row=>row.fill(0));
+  assert.equal(place(bag),true);
+  assert.ok(valid(bag));
+}
+assert.equal(new Set(drawn.slice(0,7)).size,7);
+assert.equal(new Set(drawn.slice(7)).size,7);
+const s=create(1),first=s.active.kind,second=s.queue[0];
+assert.equal(hold(s),true);
+assert.equal(s.held,first);
+assert.equal(s.active.kind,second);
+assert.equal(hold(s),false);
+assert.equal(place(s),true);
+const queue=[...s.queue];
+assert.equal(hold(s),true);
+assert.equal(s.active.kind,first);
+assert.deepEqual(s.queue,queue);
+const wall=create(5);
+wall.active={kind:0,r:1,x:WIDTH-1,y:HIDDEN};
+assert.equal(move(wall,1,0),false);
+assert.equal(rotate(wall,1),false);
+assert.equal(move(wall,-1,0),true);
+assert.equal(rotate(wall,1),true);
+assert.ok(fits(wall,wall.active));
+const clear=create(7);
+clear.active={kind:0,r:1,x:0,y:HIDDEN};
+for (let y=clear.board.length-4;y<clear.board.length;y++) {
+  clear.board[y].fill(1,1);
+}
+clear.board[clear.board.length-5][5]=1;
+assert.equal(landing(clear).y,clear.board.length-4);
+assert.equal(place(clear),true);
+assert.equal(clear.cleared,4);
+assert.equal(clear.score,1600);
+assert.equal(clear.board.at(-1)[5],1);
+assert.equal(clear.board.flat().reduce((a,b)=>a+b),1);
+assert.ok(valid(clear));
+const blocked=create(9);
+blocked.active={kind:1,r:0,x:0,y:HIDDEN};
+blocked.board[HIDDEN+2][0]=1;
+blocked.board[HIDDEN].fill(1,3,7);
+assert.equal(place(blocked),true);
+assert.equal(blocked.over,true);
+assert.ok(valid(blocked));
+assert.equal(place(blocked),false);
+assert.equal(valid({...initial,queue:[99]}),false);
+assert.equal(legacy({seed:1,piece:0,board:Array(49).fill(0)}),true);
+assert.equal(legacy(initial),false);

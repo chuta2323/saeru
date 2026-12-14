@@ -14,20 +14,17 @@
 <header></header>
 <main>
 <div class="top-bar"></div>
-<section class="workspace research-workspace" aria-label="LINES">
+<section class="workspace" aria-label="LINES">
 <div class="game-info"></div>
-<div class="board-panel">
-<div class="research-fit"><div id="research-board" aria-label="LINES盤面"></div></div>
-</div>
+<div class="board-panel"><div class="lines-field"><canvas id="board" width="240" height="480" role="img" aria-label="LINES盤面"></canvas><canvas id="lines-preview" width="96" height="264" role="img" aria-label="HOLDとNEXT"></canvas></div></div>
 <aside class="game-controls" aria-label="ゲーム操作">
 <div class="session-bar"></div>
-<div class="research-actions action-bar"><div class="research-piece" id="piece" aria-label="現在の小片"></div><button id="cancel">取消</button><button id="confirm">確定</button></div>
+<div class="controls" aria-label="操作"><button class="icon-button" data-action="left" aria-label="左移動 (←)">←</button><button class="icon-button" data-action="down" aria-label="下降 (↓)">↓</button><button class="icon-button" data-action="right" aria-label="右移動 (→)">→</button><button class="icon-button" data-action="ccw" aria-label="左回転 (A)">⟲</button><button class="icon-button" data-action="drop" aria-label="落下・確定 (↑)">⇧</button><button class="icon-button" data-action="cw" aria-label="右回転 (D)">⟳</button></div>
 </aside>
 </section>
-
-<dialog class="help-dialog" id="help-rules" aria-labelledby="help-rules-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>7×7の空きマスに固定向きの小片を直接配置。縦横の完成線を同時消去し、残ったマスは移動しない。</li><li>置ける位置がなくなると終了。</li></ul></div></dialog>
-<dialog class="help-dialog" id="help-controls" aria-labelledby="help-controls-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>左クリック・タップで基準マスを選ぶ。矢印キーで移動、Jで選択、Kで確定、Escで取消。</li><li>Ctrl+Z / Ctrl+Yで確定済みの1手を戻す／やり直す。</li></ul></div></dialog>
-<dialog class="help-dialog" id="help-score" aria-labelledby="help-score-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>配置セル1個につき1点、消去セル1個につき10点。交点は1回だけ加点。</li></ul></div></dialog>
+<dialog class="help-dialog" id="help-rules" aria-labelledby="help-rules-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>7種類の4セルブロックを移動・回転し、下まで落として積み上げる。</li><li>完成した横列は同時に消え、上の行が下降する。</li><li>7種類を1袋としてシャッフル。NEXTは3個、HOLDは配置ごとに1回。</li><li>自然落下・時間制限なし。準備領域に駒が残るか新しい駒が出現できないと終了。</li></ul></div></dialog>
+<dialog class="help-dialog" id="help-controls" aria-labelledby="help-controls-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>← / → / ↓で移動（長押し可）、A / Dで左・右回転。</li><li>↑で落下確定。HまたはHOLDボタンで交換。破線が着地点。</li><li>Ctrl+Z / Ctrl+Yで操作単位のUndo / Redo。</li></ul></div></dialog>
+<dialog class="help-dialog" id="help-score" aria-labelledby="help-score-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>得点 = 100 × 同時消去行数²（1行100、2行400、3行900、4行1600）。</li><li>移動・落下・HOLDの加点なし。</li><li>Pt.：得点 / Turn：配置数 / Lines：消去行数。</li></ul></div></dialog>
 </main>
 <footer></footer>
 <script type="module" src="./lines-ui.mjs"></script></body></html>

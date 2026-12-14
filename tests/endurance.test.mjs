@@ -18,7 +18,7 @@ function cycle(game) {
   const cells=document.querySelectorAll('.research-cell,.route-cell,.mine-cell');
   if (game==='mine') {
     cells[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));
-  } else if (game==='chain') {
+  } else if (game==='chain'||game==='lines') {
     button('[data-action="drop"]').click();
   } else {
     cells[0].click();
