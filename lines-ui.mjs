@@ -21,6 +21,7 @@ holdButton.setAttribute('aria-label','HOLD (W)');
 holdButton.title='HOLD (W)';
 document.querySelector('.session-bar').append(holdButton);
 let state=engine.create(randomSeed()),past=[],future=[],blockedSave=false,migrated=false;
+let turnStart=structuredClone(state);
 let repeating=null,timer=null;
 /** @brief Restore saved state, archiving incompatible earlier rules. */
 function restore() {
@@ -28,6 +29,7 @@ function restore() {
     const saved=loadSession(GAME);
     if (engine.legacy(saved?.state)) {
       state=engine.create(saved.state.seed);
+      turnStart=structuredClone(state);
       if (!localStorage.getItem(LEGACY_KEY)) {
         localStorage.setItem(LEGACY_KEY,JSON.stringify(saved));
       }
@@ -35,8 +37,9 @@ function restore() {
     }
     const restored=restoreSession(GAME,engine.valid,HISTORY_LIMIT);
     if (restored) {
-      ({state,past,future}=restored);
-      for (const snapshot of [state,...past,...future]) {
+      state=restored.state;
+      ({turnStart,past,future}=engine.placementHistory(restored,saved?.turnStart));
+      for (const snapshot of [state,turnStart,...past,...future]) {
         engine.extendPreview(snapshot);
       }
     }
@@ -49,7 +52,7 @@ function restore() {
 function save() {
   if (blockedSave) return;
   try {
-    saveSession(GAME,{state,past,future});
+    saveSession(GAME,{state,past,future,turnStart});
     if (byId('storage').textContent==='端末内保存に失敗しました。') {
       byId('storage').textContent='';
     }
@@ -155,17 +158,20 @@ function render() {
     button.disabled=state.over||(button===holdButton&&state.holdUsed);
   });
 }
-/** @brief Apply and record one action. @param [in] action Action name */
+/** @brief Apply an action, recording only completed placements. @param [in] action Action name */
 function execute(action) {
   if (helpOpen()) return;
-  const before=structuredClone(state);
   const actions={left:()=>engine.move(state,-1,0),right:()=>engine.move(state,1,0),down:()=>engine.move(state,0,1),ccw:()=>engine.rotate(state,-1),cw:()=>engine.rotate(state,1),drop:()=>engine.place(state),hold:()=>engine.hold(state)};
   if (!actions[action]?.()) return;
-  past.push(before);
-  if (past.length>HISTORY_LIMIT) {
-    past.shift();
+  if (action==='drop') {
+    past.push(turnStart);
+    if (past.length>HISTORY_LIMIT) {
+      past.shift();
+    }
+    turnStart=structuredClone(state);
+    future=[];
   }
-  future=[];render();save();
+  render();save();
   if (state.over) {
     stop();showGameNotice('ゲームオーバー');
   }
@@ -176,7 +182,10 @@ function history(backward) {
   stop();
   const source=backward?past:future,dest=backward?future:past;
   if (!source.length) return;
-  dest.push(state);state=source.pop();render();save();
+  dest.push(turnStart);
+  turnStart=source.pop();
+  state=structuredClone(turnStart);
+  render();save();
 }
 /** @brief Start from the entered seed. */
 function reset() {
@@ -189,7 +198,8 @@ function reset() {
   if (blockedSave) {
     blockedSave=false;byId('storage').textContent='';
   }
-  state=engine.create(startSeed(input));past=[];future=[];render();save();
+  state=engine.create(startSeed(input));
+  turnStart=structuredClone(state);past=[];future=[];render();save();
 }
 const KEYS={arrowleft:'left',arrowright:'right',arrowdown:'down',arrowup:'drop',a:'ccw',d:'cw',w:'hold'};
 const REPEAT=new Set(['left','right','down']);
