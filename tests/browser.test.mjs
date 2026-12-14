@@ -101,6 +101,13 @@ async function fitsViewport(page) {
     return root.scrollWidth<=root.clientWidth+1&&root.scrollHeight<=root.clientHeight+1&&bounds.width>0&&bounds.height>0&&bounds.left>=0&&bounds.right<=root.clientWidth+1&&bounds.bottom<=root.clientHeight+1&&(!scroll||scroll.scrollWidth<=scroll.clientWidth+1&&scroll.scrollHeight<=scroll.clientHeight+1);
   });
   assert.ok(fits,'Game must fit mobile viewport: '+page.url()+' '+JSON.stringify(page.viewportSize()));
+  if (await page.locator('.lines-previews').count()) {
+    assert.ok(await page.locator('.lines-previews').evaluate(previews=>{
+      const panel=previews.closest('.board-panel').getBoundingClientRect();
+      const bounds=previews.getBoundingClientRect();
+      return bounds.width>0&&bounds.bottom<=panel.bottom+1&&bounds.right<=panel.right+1;
+    }),'HOLD, NEXT and lamps must fit the mobile board panel');
+  }
   const infoRow=await page.evaluate(()=>{
     const rect=selector=>document.querySelector(selector).getBoundingClientRect();
     const toolbar=rect('.top-bar'),info=rect('.game-info'),metrics=rect('.metrics'),board=rect('.board-panel');
@@ -494,6 +501,8 @@ try {
     if (viewport.width<600) await mobileSizes(page);
     assert.equal(await page.locator('.lines-previews > canvas').count(),2);
     assert.equal(await page.locator('.lines-lamp').count(),3);
+    assert.ok(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().width>80),'Preview should be enlarged in the default viewport');
+    assert.ok(await page.locator('.lines-lamp').first().evaluate(lamp=>lamp.getBoundingClientRect().width>26),'Achievement lamp should be enlarged in the default viewport');
     assert.equal((await page.locator('#lines-next').getAttribute('aria-label')).split(' ').length,6);
     assert.equal(await page.locator('#lines-next').evaluate(next=>next.getBoundingClientRect().bottom<document.querySelector('.lines-lamps').getBoundingClientRect().top),true);
     assert.ok(await page.locator('#lines-held').evaluate(held=>held.getBoundingClientRect().bottom<document.getElementById('lines-next').getBoundingClientRect().top));

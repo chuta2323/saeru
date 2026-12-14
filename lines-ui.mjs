@@ -78,7 +78,7 @@ function tile(c,x,y,size,mode,kind) {
 /** @brief Draw a preview. @param [in] context Canvas context @param [in] kind Shape ID or null @param [in] top Top coordinate */
 function mini(context,kind,top) {
   if (kind===null) return;
-  const points=engine.shape(kind),size=14,width=Math.max(...points.map(p=>p[0]))+1;
+  const points=engine.shape(kind),size=16,width=Math.max(...points.map(p=>p[0]))+1;
   for (const [x,y] of points) {
     tile(context,(context.canvas.width-width*size)/2+x*size,top+y*size,size,'active',kind);
   }
@@ -87,9 +87,9 @@ function mini(context,kind,top) {
 function renderPreview(canvas,label,kinds) {
   const context=canvas.getContext('2d');
   context.fillStyle='#1b2033';context.fillRect(0,0,canvas.width,canvas.height);
-  context.font='600 12px system-ui';context.textAlign='center';context.fillStyle='#b2bdd6';
-  context.fillText(label,canvas.width/2,16);
-  kinds.forEach((kind,i)=>mini(context,kind,24+i*38));
+  context.font='650 14px system-ui';context.textAlign='center';context.fillStyle='#b2bdd6';
+  context.fillText(label,canvas.width/2,17);
+  kinds.forEach((kind,i)=>mini(context,kind,22+i*35));
   canvas.setAttribute('aria-label',label+' '+kinds.map(kind=>kind===null?'なし':NAMES[kind]).join(' '));
 }
 /** @brief Update a noninteractive achievement lamp.
