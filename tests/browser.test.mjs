@@ -76,6 +76,11 @@ async function compactGame(page,name) {
   assert.equal(await page.locator('.top-bar .seed-bar #seed').count(),1);
   assert.equal(await page.locator('.top-bar .seed-bar #reset svg').count(),1);
   assert.equal(await page.locator('.game-controls').count(),0);
+  assert.equal(await page.locator('.top-bar #level').count(),0);
+  assert.equal(await page.locator('.mine-workspace > .board-panel + .mine-settings #level').count(),name==='MINES'?1:0);
+  if (name==='MINES') {
+    assert.ok(await page.evaluate(()=>document.querySelector('.mine-settings').getBoundingClientRect().top>=document.querySelector('.board-panel').getBoundingClientRect().bottom-1),'MINES difficulty must follow the field');
+  }
   assert.deepEqual(await page.locator('.top-bar .seed-bar button').evaluateAll(buttons=>buttons.map(button=>button.id)),['reset','undo','redo']);
   assert.match(await page.locator('#seed').inputValue(),/^[0-9A-F]{8}$/);
   assert.equal(await page.locator('.game-info .metrics').count(),1);
@@ -148,7 +153,8 @@ async function fitsViewport(page) {
       const rect=selector=>document.querySelector(selector).getBoundingClientRect();
       const board=rect('#board,#route-board,#mine-board,#research-board');
       const info=rect('.game-info'),panel=rect('.board-panel'),session=rect('.session-bar');
-      return session.bottom<=info.top+1&&info.bottom<=panel.top+1&&board.bottom<=panel.bottom+1;
+      const settings=document.querySelector('.mine-settings')?.getBoundingClientRect();
+      return session.bottom<=info.top+1&&info.bottom<=panel.top+1&&board.bottom<=panel.bottom+1&&(!settings||settings.top>=panel.bottom-1&&settings.bottom<=document.querySelector('footer').getBoundingClientRect().top+1);
     });
     assert.ok(ordered,'Mobile session controls and readouts must precede the board');
     if (page.viewportSize().width>=360) {

@@ -68,7 +68,8 @@ body:has(.help-dialog[open]){overflow:hidden}
 .game-info .metrics{min-width:0;grid-template-columns:repeat(3,minmax(0,1fr))}
 .game-info .metrics-four{grid-template-columns:repeat(4,minmax(0,1fr))}
 .board-panel{grid-area:board}
-.mine-workspace{grid-template-areas:"info" "board";grid-template-columns:minmax(0,1fr)}
+.mine-workspace{grid-template-areas:"info" "board" "settings";grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}
+.mine-workspace .mine-settings{grid-area:settings;justify-content:center}
 .mine-workspace .board-panel{min-width:0}
 @media(max-width:620px){
   header,main,footer{padding:8px 10px}
@@ -123,6 +124,7 @@ header>span{white-space:nowrap}
   .top-bar{flex:0 0 auto;margin-bottom:4px}
   .workspace,.mine-workspace{flex:1;min-height:0;gap:4px}
   .workspace,.mine-workspace{grid-template-areas:"info" "board";grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(80px,1fr);align-items:stretch}
+  .mine-workspace{grid-template-areas:"info" "board" "settings";grid-template-rows:auto minmax(80px,1fr) auto}
   .game-info{gap:4px}
   .game-info{grid-template-columns:minmax(0,1fr) auto}
   .game-progress{font-size:.75rem;max-width:min(34vw,150px)}
@@ -210,6 +212,6 @@ html,body,.help-dialog,.mine-scroll,:where(body *){touch-action:manipulation}
 :is([data-game=chain],[data-game=lines]) .workspace :where(.board-panel,.board-panel *,.game-info,.game-info *){touch-action:none}
 
 
-/* Shared toolbar owns all session commands; game-specific settings may wrap. */
+/* Shared toolbar owns all session commands. */
 .top-bar{gap:8px}
 .mine-settings select{font-size:.85rem;padding:6px}
