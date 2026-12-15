@@ -112,40 +112,83 @@ export function setupGameUI() {
 const DOUBLE_TAP_MS=350;
 const DOUBLE_TAP_DISTANCE=32;
 const TAP_SLOP=10;
-const POINTER_ACTIONS='#board,#mine-board,#route-board,#research-board,[data-action=left],[data-action=right],[data-action=down],[data-game=route] #confirm';
+const GAME_BOARDS='#board,#mine-board,#route-board,#research-board';
+const POINTER_ACTIONS=GAME_BOARDS+',[data-action=left],[data-action=right],[data-action=down],[data-game=route] #confirm';
+const INTERACTIVE='button,a,input,select,textarea,label,[contenteditable]';
 
 /**
- * @brief Suppress native double-tap zoom on touch browsers that ignore CSS touch-action.
- * @note Only nearby, short single-finger taps are intercepted. Preserve native editing,
- * scrolling and pinch zoom. Pointer-handled game actions must not be dispatched twice.
+ * @brief Identify direct game input surfaces in every game.
+ * @param [in] target Original touch target
+ * @retval true Native touch behavior must be cancelled from first contact
+ * @retval false Preserve native controls or a required scroll surface
+ */
+function managedPlayTarget(target) {
+  if (!(target instanceof Element)||!target.closest('.workspace,.mine-workspace')||target.closest('.mine-scroll[data-overflow]')) return false;
+  return !!target.closest(GAME_BOARDS)||!target.closest(INTERACTIVE);
+}
+
+/**
+ * @brief Suppress native zoom uniformly across game surfaces and shared controls.
+ * @note Direct play surfaces cancel native gestures from first contact. Elsewhere
+ * preserve native editing and necessary scrolling, with a double-tap fallback.
+ * Game actions already handled by touch or pointer events must not be dispatched twice.
  */
 function setupDoubleTapGuard() {
   let start=null,previous=null;
   document.addEventListener('touchstart',event=>{
     const target=event.target;
+    if (managedPlayTarget(target)) {
+      start=null;previous=null;
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (event.touches.length!==1||!(target instanceof Element)||target.closest('input,select,textarea,label,[contenteditable]')) {
       start=null;previous=null;
       return;
     }
     const point=event.changedTouches[0];
     start={id:point.identifier,x:point.clientX,y:point.clientY,time:performance.now(),target};
-  },{passive:true,capture:true});
+  },{passive:false,capture:true});
   document.addEventListener('touchmove',event=>{
+    if (managedPlayTarget(event.target)) {
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      return;
+    }
     if (!start) return;
     const point=event.touches[0];
     if (event.touches.length!==1||point.identifier!==start.id||Math.hypot(point.clientX-start.x,point.clientY-start.y)>TAP_SLOP) {
       start=null;previous=null;
     }
-  },{passive:true,capture:true});
+  },{passive:false,capture:true});
   document.addEventListener('touchcancel',()=>{
     start=null;previous=null;
   },{passive:true,capture:true});
   document.addEventListener('touchend',event=>{
+    if (managedPlayTarget(event.target)) {
+      start=null;previous=null;
+      if (event.cancelable) {
+        event.preventDefault();
+      }
+      return;
+    }
     const tap=start;
     start=null;
     const point=event.changedTouches[0],now=performance.now();
     if (!tap||event.touches.length||event.changedTouches.length!==1||point.identifier!==tap.id||now-tap.time>DOUBLE_TAP_MS||Math.hypot(point.clientX-tap.x,point.clientY-tap.y)>TAP_SLOP) {
       previous=null;
+      return;
+    }
+    // A large MINES board must remain scrollable, so cancel only completed
+    // short taps here (the cell's pointer handler owns activation).
+    if (tap.target.closest('.mine-scroll[data-overflow] #mine-board')) {
+      previous=null;
+      if (event.cancelable) {
+        event.preventDefault();
+      }
       return;
     }
     const doubleTap=previous&&now-previous.time<=DOUBLE_TAP_MS&&Math.hypot(point.clientX-previous.x,point.clientY-previous.y)<=DOUBLE_TAP_DISTANCE;
@@ -217,7 +260,6 @@ const FLICK_MIN_PX=28;
 const FLICK_CELLS=1.25;
 const HOLD_DELAY_MS=250;
 const HOLD_REPEAT_MS=100;
-const INTERACTIVE='button,a,input,select,textarea,label,[contenteditable]';
 
 /**
  * @brief Bind falling-piece touch controls across the non-interactive workspace.
@@ -327,22 +369,16 @@ export function bindFallingGesture(board,columns,onAction,canAct,upAction=null) 
     return {pointerId:touch.identifier,clientX:touch.clientX,clientY:touch.clientY,timeStamp:event.timeStamp};
   }
 
-  // Cancel native behavior at the first contact. Do not depend on pointer
-  // events continuing after touchstart cancellation on iOS.
-  const touchOptions={passive:false};
+  // The common guard cancels native behavior at the first contact. Handle
+  // fingers directly rather than relying on compatibility events on iOS.
+  const touchOptions={passive:true};
   surface.addEventListener('touchstart',event=>{
     if (event.target.closest(INTERACTIVE)) return;
-    if (event.cancelable) {
-      event.preventDefault();
-    }
     if (event.touches.length!==1) return;
     begin(sample(event.changedTouches[0],event));
   },touchOptions);
   surface.addEventListener('touchmove',event=>{
     if (event.target.closest(INTERACTIVE)) return;
-    if (event.cancelable) {
-      event.preventDefault();
-    }
     if (!gesture||event.touches.length!==1) {
       cancel();
       return;
@@ -354,9 +390,6 @@ export function bindFallingGesture(board,columns,onAction,canAct,upAction=null) 
   },touchOptions);
   surface.addEventListener('touchend',event=>{
     if (event.target.closest(INTERACTIVE)) return;
-    if (event.cancelable) {
-      event.preventDefault();
-    }
     if (!gesture) return;
     const touch=Array.from(event.changedTouches).find(point=>point.identifier===gesture.id);
     if (touch) {

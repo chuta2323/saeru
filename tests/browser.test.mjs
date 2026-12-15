@@ -433,6 +433,35 @@ async function rapidChainTaps(page) {
   await page.locator('#reset').click();
 }
 
+/** @brief Verify the common zoom policy on both board and information area.
+ * @param [in] page Playwright page
+ * @param [in] boardSelector Visible board or first cell
+ */
+async function sharedZoomPolicy(page,boardSelector) {
+  for (const selector of [boardSelector,'.metrics']) {
+    const locator=page.locator(selector).first();
+    await locator.evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      const point={identifier:1,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2};
+      const target=document.elementFromPoint(point.clientX,point.clientY);
+      for (const type of ['touchstart','touchcancel']) {
+        const event=new Event(type,{bubbles:true,cancelable:true});
+        Object.defineProperties(event,{touches:{value:type==='touchstart'?[point]:[]},changedTouches:{value:[point]}});
+        target.dispatchEvent(event);
+        if (type==='touchstart'&&!event.defaultPrevented) throw new Error('All game surfaces must cancel native gestures from first contact');
+      }
+    });
+    const point=await center(locator);
+    const scale=await page.evaluate(()=>window.visualViewport.scale);
+    await page.touchscreen.tap(point.x,point.y);
+    await page.touchscreen.tap(point.x,point.y);
+    await page.waitForTimeout(450);
+    assert.equal(await page.evaluate(()=>window.visualViewport.scale),scale,'Double tap must not change the viewport scale in '+page.url()+' '+selector);
+  }
+  await page.locator('#reset').click();
+  await metric(page,'turns',0);
+}
+
 try {
   for(const [engine,viewports] of [[chromium,[{width:1280,height:900},{width:390,height:844}]],[webkit,[{width:390,height:844}]]]) {
     browser=await engine.launch({headless:true});
@@ -483,6 +512,7 @@ try {
       await fallingSwipes(page,context,engine);
       await doubleTapGuard(page);
       await rapidChainTaps(page);
+      await sharedZoomPolicy(page,'#board');
     }
     assert.ok(await page.locator('header').evaluate(header=>header.scrollWidth<=header.clientWidth),'Header must fit the viewport');
     if (viewport.width<600) {
@@ -565,6 +595,7 @@ try {
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) {
       await mobileSizes(page);
+      await sharedZoomPolicy(page,'.route-cell');
     }
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('.route-cell').nth(1).getAttribute('tabindex'),'0');
@@ -628,6 +659,7 @@ try {
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) {
       await mobileSizes(page);
+      await sharedZoomPolicy(page,'.mine-cell');
     }
     assert.equal(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).borderRadius),'0px');
     assert.notEqual(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).boxShadow),'none');
@@ -788,6 +820,7 @@ try {
     if (viewport.width<600) {
       await mobileSizes(page);
       await fallingSwipes(page,context,engine);
+      await sharedZoomPolicy(page,'#board');
     }
     assert.equal(await page.locator('.lines-previews > canvas').count(),3);
     assert.equal(await page.locator('.lines-lamp').count(),5);
@@ -945,7 +978,10 @@ try {
     await page.getByRole('link',{name:'MERGE'}).click();
     await compactGame(page,'MERGE');
     await helpDialogs(page,viewport.width<600);
-    if (viewport.width<600) await mobileSizes(page);
+    if (viewport.width<600) {
+      await mobileSizes(page);
+      await sharedZoomPolicy(page,'.research-cell');
+    }
     const initialMerge=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
     await activate(page.locator('.research-cell').first());
     assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialMerge);
