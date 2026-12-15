@@ -2,7 +2,7 @@
 import {create,validSnapshot,valid,adjacent,swap,matches,commit,WIDTH,HEIGHT} from './route.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI,bindDraftCommands} from './game-ui.mjs';
+import {setupGameUI,setupPageLifecycle,bindDraftCommands} from './game-ui.mjs';
 setupGameUI();
 const GAME='route';
 const HISTORY_LIMIT=100;
@@ -44,21 +44,30 @@ function save() {
 /** @brief Refresh cells, provisional matches and history controls. */
 function render() {
   const board=draft??state.board;
-  const groups=matches(board);
-  for(let i=0;i<buttons.length;i++) {
-    const button=buttons[i],token=board[i];
-    button.textContent=token;
-    button.style.setProperty('--token-color',COLORS[token]);
-    button.classList.toggle('cursor',i===cursor);
-    button.classList.toggle('carried',draft!==null&&i===path[path.length-1]);
-    button.tabIndex=i===cursor?0:-1;
-    button.setAttribute('aria-label', (Math.floor(i/WIDTH)+1)+'行 '+(i%WIDTH+1)+'列、種類 '+token);
+  const carried=draft?path[path.length-1]:-1;
+  for (let i=0;i<buttons.length;i++) {
+    const button=buttons[i],token=String(board[i]);
+    if (button.textContent!==token) {
+      button.textContent=token;
+      button.style.setProperty('--token-color',COLORS[board[i]]);
+      button.setAttribute('aria-label',(Math.floor(i/WIDTH)+1)+'行 '+(i%WIDTH+1)+'列、種類 '+token);
+    }
+    const className='route-cell'+(i===cursor?' cursor':'')+(i===carried?' carried':'');
+    if (button.className!==className) {
+      button.className=className;
+    }
+    const tabIndex=i===cursor?0:-1;
+    if (button.tabIndex!==tabIndex) {
+      button.tabIndex=tabIndex;
+    }
   }
-  byId('score').textContent=state.score;
-  byId('turns').textContent=state.turns;
-  byId('best').textContent=state.maxCombos;
-  byId('preview').textContent=draft?groups.length+'コンボ候補 / '+(path.length-1)+'移動':'';
-  byId('steps').textContent=state.steps.length?state.steps.map((s,i)=>(i+1)+'段目：'+s.combos+'コンボ / '+s.count+'個 / +'+s.points+'点').join(' · '):'直前のコンボなし';
+  const metrics={score:state.score,turns:state.turns,best:state.maxCombos,preview:draft?matches(board).length+'コンボ候補 / '+(path.length-1)+'移動':'',steps:state.steps.length?state.steps.map((s,i)=>(i+1)+'段目：'+s.combos+'コンボ / '+s.count+'個 / +'+s.points+'点').join(' · '):'直前のコンボなし'};
+  for (const [id,value] of Object.entries(metrics)) {
+    const element=byId(id),text=String(value);
+    if (element.textContent!==text) {
+      element.textContent=text;
+    }
+  }
   grid.toggleAttribute('data-draft',!!draft);
   grid.toggleAttribute('data-confirmable',!!draft&&path.length>=2);
   byId('undo').disabled=!past.length;
@@ -257,13 +266,4 @@ restore();
 byId('seed').value=formatSeed(state.seed);
 render();
 save();
-window.addEventListener('pageshow',event=>{
-  if (event.persisted) {
-    location.reload();
-  }
-});
-if('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(()=>{
-    byId('storage').textContent='オフライン準備に失敗しました。';
-  });
-}
+setupPageLifecycle();
