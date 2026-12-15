@@ -14,8 +14,6 @@ nav{flex-wrap:wrap}
 
 @media(max-width:620px){.mine-settings{align-items:center}.mine-settings label{min-width:3em}.mine-settings input{max-width:100%}.board-panel{min-width:0}.row button{overflow-wrap:anywhere}.brand{white-space:nowrap}header{gap:12px}nav{gap:10px}}
 
-/* Single-action controls use native click/tap; only held movement captures the pointer. */
-
 /* Compact, labeled controls retain a 44px touch target. */
 header,main,footer{padding:10px 16px}
 header{gap:12px}.brand{font-size:1.6rem}nav{margin-bottom:8px;gap:16px}
@@ -218,4 +216,3 @@ html,body,.help-dialog,.mine-scroll,:where(body *){touch-action:manipulation}
 [data-game=chain] .workspace,[data-game=lines] .workspace{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 :is([data-game=chain],[data-game=lines]) .workspace :where(.board-panel,.board-panel *,.game-info,.game-info *){touch-action:none}
 
-:is(#route-board,#research-board)[data-confirmable] :is(.carried,.selected:last-child){cursor:pointer}

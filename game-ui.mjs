@@ -113,7 +113,6 @@ const DOUBLE_TAP_MS=350;
 const DOUBLE_TAP_DISTANCE=32;
 const TAP_SLOP=10;
 const GAME_BOARDS='#board,#mine-board,#route-board,#research-board';
-const POINTER_ACTIONS=GAME_BOARDS;
 const INTERACTIVE='button,a,input,select,textarea,label,[contenteditable]';
 
 /**
@@ -198,7 +197,7 @@ function setupDoubleTapGuard() {
     // Cancelling touchend can suppress the browser-generated click. Restore only
     // native click controls, not actions already handled by pointer events.
     const control=tap.target.closest('button,a[href]');
-    if (control?.isConnected&&!control.closest(POINTER_ACTIONS)&&!control.matches(':disabled')&&document.elementFromPoint(point.clientX,point.clientY)?.closest('button,a[href]')===control) {
+    if (control?.isConnected&&!control.closest(GAME_BOARDS)&&!control.matches(':disabled')&&document.elementFromPoint(point.clientX,point.clientY)?.closest('button,a[href]')===control) {
       control.click();
     }
   },{passive:false,capture:true});
