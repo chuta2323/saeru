@@ -1,6 +1,6 @@
 /** @file @brief Keyboard, touch and reversible mine deduction interface. */
 import {create,reveal,flag,number,validSnapshot} from './mine.mjs';
-import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI} from './game-ui.mjs';
 setupGameUI();
@@ -272,7 +272,7 @@ window.addEventListener('pagehide',cancelPress);
 document.addEventListener('visibilitychange',cancelPress);
 setupHelp(cancelPress);
 restore();
-byId('seed').value=state.seed;
+byId('seed').value=formatSeed(state.seed);
 byId('level').value=state.level;
 render();
 save();

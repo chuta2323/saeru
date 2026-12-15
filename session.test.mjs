@@ -1,6 +1,6 @@
 /** @file @brief Verify single-slot persistence and legacy migration. */
 import assert from 'node:assert/strict';
-import {loadSession,saveSession,resumePage,restoreSession,randomSeed,startSeed,placementHistory} from './session.mjs';
+import {loadSession,saveSession,resumePage,restoreSession,randomSeed,startSeed,formatSeed,placementHistory} from './session.mjs';
 const store=new Map();
 globalThis.localStorage={
   getItem:key=>store.get(key)??null,
@@ -49,10 +49,18 @@ try {
   assert.equal(randomSeed(),4000000000);
   const input={value:''};
   assert.equal(startSeed(input),4000000001);
-  assert.equal(input.value,'4000000001');
+  assert.equal(input.value,'EE6B2801');
   assert.equal(startSeed(input),4000000001);
   input.value='0';
   assert.equal(startSeed(input),0);
+  assert.equal(input.value,'00000000');
+  input.value='ffffffff';
+  assert.equal(startSeed(input),4294967295);
+  assert.equal(input.value,'FFFFFFFF');
+  input.value='aBc';
+  assert.equal(startSeed(input),2748);
+  assert.equal(input.value,'00000ABC');
+  assert.equal(formatSeed(12345),'00003039');
   input.value='';
   assert.equal(startSeed(input),4000000002);
 } finally {

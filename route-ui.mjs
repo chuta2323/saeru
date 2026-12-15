@@ -1,6 +1,6 @@
 /** @file @brief Accessible pointer and keyboard path planning interface. */
 import {create,validSnapshot,valid,adjacent,swap,matches,commit,WIDTH,HEIGHT} from './route.mjs';
-import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI,bindDraftCommands} from './game-ui.mjs';
 setupGameUI();
@@ -254,7 +254,7 @@ setupHelp(()=>{
   }
 });
 restore();
-byId('seed').value=state.seed;
+byId('seed').value=formatSeed(state.seed);
 render();
 save();
 window.addEventListener('pageshow',event=>{
