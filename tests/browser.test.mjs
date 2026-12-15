@@ -258,7 +258,7 @@ async function center(locator) {
   return {x:rect.x+rect.width/2,y:rect.y+rect.height/2};
 }
 
-/** @brief Verify falling-block swipes without changing the existing fixture.
+/** @brief Verify live drag, flick, cancellation and HOLD without changing the fixture.
  * @param [in] page Playwright page
  * @param [in] context Browser context
  * @param [in] engine Browser type
@@ -266,14 +266,57 @@ async function center(locator) {
 async function fallingSwipes(page,context,engine) {
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')));
   const before=await read();
-  const from=await center(page.locator('#board'));
-  assert.equal(await page.locator('#board').evaluate(el=>getComputedStyle(el).touchAction),'none');
-  await swipe(page,context,engine,'#board',from,{x:from.x+30,y:from.y},true);
+  const board=page.locator('#board'),from=await center(board);
+  const columns=before.game==='lines'?10:6;
+  const cell=await board.evaluate((el,n)=>el.clientWidth/n,columns);
+  const flick=Math.max(36,cell*1.5);
+  assert.equal(await board.evaluate(el=>getComputedStyle(el).touchAction),'none');
+  await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y+flick},true);
   assert.deepEqual(await read(),before);
-  await swipe(page,context,engine,'#board',from,{x:from.x+30,y:from.y});
-  assert.notDeepEqual((await read()).state.active,before.state.active);
-  assert.deepEqual((await read()).past,before.past);
-  await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y-30});
+  // Verify live movement and the drag/flick distinction using controlled pointer timing.
+  await board.evaluate(async(el,{from,cell})=>{
+    const read=()=>JSON.parse(localStorage.getItem('saeru.session.v1'));
+    const capture=el.setPointerCapture;
+    el.setPointerCapture=()=>{};
+    const props={pointerId:1,pointerType:'touch',isPrimary:true,button:0,bubbles:true,cancelable:true};
+    const send=(type,x,y)=>el.dispatchEvent(new PointerEvent(type,{...props,clientX:x,clientY:y}));
+    const check=(condition,message)=>{if(!condition)throw new Error(message);};
+    try {
+      const initial=read();
+      send('pointerdown',from.x,from.y);
+      send('pointermove',from.x+cell*2.1,from.y);
+      check(read().state.active.x===initial.state.active.x+2,'Two-cell horizontal drag must move live');
+      send('pointermove',from.x+cell*.9,from.y);
+      check(read().state.active.x===initial.state.active.x+1,'Reversing drag must move one cell back');
+      send('pointercancel',from.x+cell*.9,from.y);
+      check(read().state.active.x===initial.state.active.x+1&&read().state.turns===initial.state.turns,'Cancel preserves movement without committing');
+      send('pointerdown',from.x,from.y);
+      await new Promise(resolve=>setTimeout(resolve,250));
+      send('pointermove',from.x,from.y+cell*2.1);
+      check(read().state.active.y===initial.state.active.y+2,'Slow down drag must descend live');
+      await new Promise(resolve=>setTimeout(resolve,100));
+      check(read().state.active.y===initial.state.active.y+2,'Stationary finger must not auto-fall');
+      send('pointermove',from.x,from.y+cell*3.1);
+      send('pointerup',from.x,from.y+cell*3.1);
+      check(read().state.active.y===initial.state.active.y+3,'Down drag follows cell distance');
+      check(read().state.turns===initial.state.turns,'Slow release must not drop');
+      check(JSON.stringify(read().past)===JSON.stringify(initial.past),'Drag must not record history');
+    } finally {
+      send('pointercancel',from.x,from.y);
+      el.setPointerCapture=capture;
+    }
+  },{from,cell});
+  if (before.game==='lines') {
+    await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y-flick});
+    assert.equal((await read()).state.holdUsed,true);
+    assert.equal((await read()).state.turns,before.state.turns);
+    assert.equal((await read()).state.held,before.state.active.kind);
+  } else {
+    const beforeUp=await read();
+    await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y-flick});
+    assert.deepEqual(await read(),beforeUp,'CHAIN has no HOLD action');
+  }
+  await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y+flick});
   await metric(page,'turns',before.state.turns+1);
   await page.locator('#reset').click();
 }
@@ -336,8 +379,15 @@ async function doubleTapGuard(page) {
 async function rapidChainTaps(page) {
   const rotation=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r);
   const button=await center(page.locator('[data-action="cw"]'));
-  const board=await center(page.locator('#board'));
-  for (const point of [button,board]) {
+  const board=await page.locator('#board').boundingBox();
+  const left={x:board.x+board.width*.25,y:board.y+board.height*.5};
+  const right={x:board.x+board.width*.75,y:board.y+board.height*.5};
+  const before=await rotation();
+  await page.touchscreen.tap(left.x,left.y);
+  assert.equal(await rotation(),(before+3)%4,'Left half must rotate counterclockwise');
+  await page.touchscreen.tap(right.x,right.y);
+  assert.equal(await rotation(),before,'Right half must rotate clockwise');
+  for (const point of [button,left,right]) {
     const before=await rotation();
     await page.touchscreen.tap(point.x,point.y);
     await page.touchscreen.tap(point.x,point.y);
