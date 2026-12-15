@@ -236,6 +236,19 @@ async function swipe(page,context,engine,selector,from,to,cancel=false) {
   } else {
     await page.locator(selector).evaluate((surface,{from,to,cancel})=>{
       const target=document.elementFromPoint(from.x,from.y);
+      if (surface.matches('.workspace')) {
+        const send=(type,point,ended=false)=>{
+          const touch={identifier:1,clientX:point.x,clientY:point.y};
+          const event=new Event(type,{bubbles:true,cancelable:true});
+          Object.defineProperties(event,{touches:{value:ended?[]:[touch]},changedTouches:{value:[touch]}});
+          target.dispatchEvent(event);
+          if (type==='touchstart'&&!event.defaultPrevented) throw new Error('Workspace must cancel native touch at first contact');
+        };
+        send('touchstart',from);
+        send('touchmove',to);
+        send(cancel?'touchcancel':'touchend',to,true);
+        return;
+      }
       const capture=surface.setPointerCapture,targetCapture=target.setPointerCapture;
       surface.setPointerCapture=()=>{};
       target.setPointerCapture=()=>{};
@@ -275,48 +288,51 @@ async function fallingSwipes(page,context,engine) {
   assert.deepEqual(await page.locator('.game-controls button:visible').evaluateAll(buttons=>buttons.map(button=>button.id)),['undo','redo']);
   await swipe(page,context,engine,'.workspace',from,{x:from.x,y:from.y+flick},true);
   assert.deepEqual(await read(),before);
-  // Verify live movement, hold repeat, and cancellation using controlled pointer timing.
+  // Verify live movement, hold repeat, and cancellation using controlled touch timing.
   await surface.evaluate(async(el,{from,cell})=>{
     const read=()=>JSON.parse(localStorage.getItem('saeru.session.v1'));
-    const capture=el.setPointerCapture;
-    el.setPointerCapture=()=>{};
-    const props={pointerId:1,pointerType:'touch',isPrimary:true,button:0,bubbles:true,cancelable:true};
-    const send=(type,x,y)=>el.dispatchEvent(new PointerEvent(type,{...props,clientX:x,clientY:y}));
+    const send=(type,x,y)=>{
+      const touch={identifier:1,clientX:x,clientY:y};
+      const event=new Event(type,{bubbles:true,cancelable:true});
+      const ended=type==='touchend'||type==='touchcancel';
+      Object.defineProperties(event,{touches:{value:ended?[]:[touch]},changedTouches:{value:[touch]}});
+      el.dispatchEvent(event);
+      if (type!=='touchcancel'&&!event.defaultPrevented) throw new Error('Native touch action was not cancelled: '+type);
+    };
     const check=(condition,message)=>{if(!condition)throw new Error(message);};
     try {
       const initial=read();
-      send('pointerdown',from.x,from.y);
-      send('pointermove',from.x+cell*2.1,from.y);
+      send('touchstart',from.x,from.y);
+      send('touchmove',from.x+cell*2.1,from.y);
       check(read().state.active.x===initial.state.active.x+2,'Two-cell horizontal drag must move live');
-      send('pointermove',from.x+cell*.9,from.y);
+      send('touchmove',from.x+cell*.9,from.y);
       check(read().state.active.x===initial.state.active.x+1,'Reversing drag must move one cell back');
-      send('pointercancel',from.x+cell*.9,from.y);
+      send('touchcancel',from.x+cell*.9,from.y);
       check(read().state.active.x===initial.state.active.x+1&&read().state.turns===initial.state.turns,'Cancel preserves movement without committing');
-      send('pointerdown',from.x,from.y);
+      send('touchstart',from.x,from.y);
       await new Promise(resolve=>setTimeout(resolve,150));
-      send('pointermove',from.x,from.y+cell*2.1);
+      send('touchmove',from.x,from.y+cell*2.1);
       await new Promise(resolve=>setTimeout(resolve,200));
-      send('pointerup',from.x,from.y+cell*3.1);
+      send('touchend',from.x,from.y+cell*3.1);
       check(read().state.active.y===initial.state.active.y,'Slow down drag must not descend or drop');
-      send('pointerdown',from.x,from.y);
+      send('touchstart',from.x,from.y);
       await new Promise(resolve=>setTimeout(resolve,480));
       const descended=read().state.active.y;
       check(descended>=initial.state.active.y+2,'Stationary hold must repeatedly descend');
-      send('pointerup',from.x,from.y);
+      send('touchend',from.x,from.y);
       await new Promise(resolve=>setTimeout(resolve,220));
       check(read().state.active.y===descended,'Release must stop descent');
       check(read().state.active.r===initial.state.active.r,'Hold release must not rotate');
-      send('pointerdown',from.x,from.y);
+      send('touchstart',from.x,from.y);
       await new Promise(resolve=>setTimeout(resolve,280));
-      send('pointercancel',from.x,from.y);
+      send('touchcancel',from.x,from.y);
       const cancelled=read().state.active.y;
       await new Promise(resolve=>setTimeout(resolve,220));
       check(read().state.active.y===cancelled,'Cancellation must stop descent');
       check(read().state.turns===initial.state.turns,'Hold must never commit');
       check(JSON.stringify(read().past)===JSON.stringify(initial.past),'Drag must not record history');
     } finally {
-      send('pointercancel',from.x,from.y);
-      el.setPointerCapture=capture;
+      send('touchcancel',from.x,from.y);
     }
   },{from,cell});
   if (before.game==='lines') {
@@ -391,6 +407,8 @@ async function doubleTapGuard(page) {
  */
 async function rapidChainTaps(page) {
   const rotation=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r);
+  const viewportScale=()=>page.evaluate(()=>window.visualViewport.scale);
+  const initialScale=await viewportScale();
   const area=await page.locator('.workspace').boundingBox();
   const info=await page.locator('.game-info').boundingBox();
   const left={x:area.x+area.width*.25,y:info.y+info.height*.5};
@@ -400,14 +418,48 @@ async function rapidChainTaps(page) {
   assert.equal(await rotation(),(before+3)%4,'Left half must rotate counterclockwise');
   await page.touchscreen.tap(right.x,right.y);
   assert.equal(await rotation(),before,'Right half must rotate clockwise');
-  for (const point of [left,right]) {
-    const before=await rotation();
+  const board=await page.locator('#board').boundingBox();
+  const boardPoint={x:board.x+board.width*.75,y:board.y+board.height*.5};
+  for (const point of [left,right,boardPoint]) {
+    const before=await rotation(),delta=point.x<area.x+area.width/2?3:1;
     await page.touchscreen.tap(point.x,point.y);
+    assert.equal(await rotation(),(before+delta)%4,'First tap must rotate once');
     await page.touchscreen.tap(point.x,point.y);
     assert.equal(await rotation(),(before+2)%4,'Each rapid tap must rotate exactly once');
+    await page.waitForTimeout(450);
+    assert.equal(await viewportScale(),initialScale,'Double tap must not change the visual viewport scale');
   }
   await metric(page,'turns',0);
   await page.locator('#reset').click();
+}
+
+/** @brief Verify the common zoom policy on both board and information area.
+ * @param [in] page Playwright page
+ * @param [in] boardSelector Visible board or first cell
+ */
+async function sharedZoomPolicy(page,boardSelector) {
+  for (const selector of [boardSelector,'.metrics']) {
+    const locator=page.locator(selector).first();
+    await locator.evaluate(element=>{
+      const rect=element.getBoundingClientRect();
+      const point={identifier:1,clientX:rect.x+rect.width/2,clientY:rect.y+rect.height/2};
+      const target=document.elementFromPoint(point.clientX,point.clientY);
+      for (const type of ['touchstart','touchcancel']) {
+        const event=new Event(type,{bubbles:true,cancelable:true});
+        Object.defineProperties(event,{touches:{value:type==='touchstart'?[point]:[]},changedTouches:{value:[point]}});
+        target.dispatchEvent(event);
+        if (type==='touchstart'&&!event.defaultPrevented) throw new Error('All game surfaces must cancel native gestures from first contact');
+      }
+    });
+    const point=await center(locator);
+    const scale=await page.evaluate(()=>window.visualViewport.scale);
+    await page.touchscreen.tap(point.x,point.y);
+    await page.touchscreen.tap(point.x,point.y);
+    await page.waitForTimeout(450);
+    assert.equal(await page.evaluate(()=>window.visualViewport.scale),scale,'Double tap must not change the viewport scale in '+page.url()+' '+selector);
+  }
+  await page.locator('#reset').click();
+  await metric(page,'turns',0);
 }
 
 try {
@@ -416,7 +468,7 @@ try {
     for(const viewport of viewports) {
     startServer();
     await ready();
-    const context=await browser.newContext({viewport,hasTouch:viewport.width<600,reducedMotion:'reduce'});
+    const context=await browser.newContext({viewport,hasTouch:viewport.width<600,isMobile:viewport.width<600,reducedMotion:'reduce'});
     const page=await context.newPage();
     const errors=[];
     page.on('pageerror',error=>errors.push(error.message));
@@ -460,6 +512,7 @@ try {
       await fallingSwipes(page,context,engine);
       await doubleTapGuard(page);
       await rapidChainTaps(page);
+      await sharedZoomPolicy(page,'#board');
     }
     assert.ok(await page.locator('header').evaluate(header=>header.scrollWidth<=header.clientWidth),'Header must fit the viewport');
     if (viewport.width<600) {
@@ -542,6 +595,7 @@ try {
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) {
       await mobileSizes(page);
+      await sharedZoomPolicy(page,'.route-cell');
     }
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('.route-cell').nth(1).getAttribute('tabindex'),'0');
@@ -605,6 +659,7 @@ try {
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) {
       await mobileSizes(page);
+      await sharedZoomPolicy(page,'.mine-cell');
     }
     assert.equal(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).borderRadius),'0px');
     assert.notEqual(await page.locator('.mine-cell').first().evaluate(cell=>getComputedStyle(cell).boxShadow),'none');
@@ -765,6 +820,7 @@ try {
     if (viewport.width<600) {
       await mobileSizes(page);
       await fallingSwipes(page,context,engine);
+      await sharedZoomPolicy(page,'#board');
     }
     assert.equal(await page.locator('.lines-previews > canvas').count(),3);
     assert.equal(await page.locator('.lines-lamp').count(),5);
@@ -922,7 +978,10 @@ try {
     await page.getByRole('link',{name:'MERGE'}).click();
     await compactGame(page,'MERGE');
     await helpDialogs(page,viewport.width<600);
-    if (viewport.width<600) await mobileSizes(page);
+    if (viewport.width<600) {
+      await mobileSizes(page);
+      await sharedZoomPolicy(page,'.research-cell');
+    }
     const initialMerge=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
     await activate(page.locator('.research-cell').first());
     assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialMerge);
