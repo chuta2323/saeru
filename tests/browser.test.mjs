@@ -278,6 +278,75 @@ async function fallingSwipes(page,context,engine) {
   await page.locator('#reset').click();
 }
 
+/** @brief Check fallback cancellation and click forwarding using deterministic touch sequences.
+ * @param [in] page Playwright page
+ */
+async function doubleTapGuard(page) {
+  await page.evaluate(()=>{
+    const button=document.createElement('button');
+    button.textContent='Test';button.style.cssText='position:fixed;left:16px;top:70px;z-index:9999;width:80px;height:44px';
+    document.body.append(button);
+    const rect=button.getBoundingClientRect(),x=rect.x+rect.width/2,y=rect.y+rect.height/2;
+    const point={identifier:1,clientX:x,clientY:y};
+    let clicks=0;
+    button.addEventListener('click',()=>{clicks++;});
+    const emit=(target,type,touches,changedTouches=[point])=>{
+      const event=new Event(type,{bubbles:true,cancelable:true});
+      Object.defineProperties(event,{touches:{value:touches},changedTouches:{value:changedTouches}});
+      target.dispatchEvent(event);
+      return event.defaultPrevented;
+    };
+    const tap=target=>{
+      emit(target,'touchstart',[point]);
+      return emit(target,'touchend',[]);
+    };
+    const reset=()=>emit(button,'touchcancel',[]);
+    const check=(condition,message)=>{if(!condition)throw new Error(message);};
+    try {
+      reset();
+      check(!tap(button),'First tap must remain native');
+      button.click();
+      check(tap(button)&&clicks===2,'Second tap must suppress zoom and forward exactly one click');
+      reset();
+      button.dataset.action='left';
+      check(!tap(button)&&tap(button)&&clicks===2,'Pointer-handled actions must not get synthetic clicks');
+      delete button.dataset.action;
+      reset();
+      tap(button);
+      emit(button,'touchstart',[point]);
+      const moved={...point,clientX:x+40};
+      emit(button,'touchmove',[moved],[moved]);
+      check(!emit(button,'touchend',[],[moved]),'Swipes must remain outside the double-tap guard');
+      reset();
+      tap(button);
+      emit(button,'touchstart',[point,{...point,identifier:2}]);
+      check(!emit(button,'touchend',[]),'Multiple fingers must remain outside the guard');
+      reset();
+      const input=document.getElementById('seed');
+      check(!tap(input)&&!tap(input),'Input editing must remain native');
+    } finally {
+      reset();button.remove();
+    }
+  });
+}
+
+/** @brief Verify rapid native taps on rotation controls and the board.
+ * @param [in] page Playwright page
+ */
+async function rapidChainTaps(page) {
+  const rotation=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r);
+  const button=await center(page.locator('[data-action="cw"]'));
+  const board=await center(page.locator('#board'));
+  for (const point of [button,board]) {
+    const before=await rotation();
+    await page.touchscreen.tap(point.x,point.y);
+    await page.touchscreen.tap(point.x,point.y);
+    assert.equal(await rotation(),(before+2)%4,'Each rapid tap must rotate exactly once');
+  }
+  await metric(page,'turns',0);
+  await page.locator('#reset').click();
+}
+
 try {
   for(const [engine,viewports] of [[chromium,[{width:1280,height:900},{width:390,height:844}]],[webkit,[{width:390,height:844}]]]) {
     browser=await engine.launch({headless:true});
@@ -326,6 +395,8 @@ try {
     if (viewport.width<600) {
       await mobileSizes(page);
       await fallingSwipes(page,context,engine);
+      await doubleTapGuard(page);
+      await rapidChainTaps(page);
     }
     assert.ok(await page.locator('header').evaluate(header=>header.scrollWidth<=header.clientWidth),'Header must fit the viewport');
     await activate(page.locator('[data-action="drop"]'));
