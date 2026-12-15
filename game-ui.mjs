@@ -108,6 +108,20 @@ export function setupGameUI() {
 }
 
 
+/** @brief Refresh restored pages and register the shared offline shell after game initialization. */
+export function setupPageLifecycle() {
+  window.addEventListener('pageshow',event=>{
+    if (event.persisted) {
+      location.reload();
+    }
+  });
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('./sw.js').catch(()=>{
+      document.getElementById('storage').textContent='オフライン準備に失敗しました。';
+    });
+  }
+}
+
 const DOUBLE_TAP_MS=350;
 const DOUBLE_TAP_DISTANCE=32;
 const TAP_SLOP=10;

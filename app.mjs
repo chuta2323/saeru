@@ -2,7 +2,7 @@
 import {create,cells,move,rotate,place,validSnapshot,WIDTH,HEIGHT,HIDDEN} from './chain.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI,bindFallingGesture} from './game-ui.mjs';
+import {setupGameUI,setupPageLifecycle,bindFallingGesture} from './game-ui.mjs';
 setupGameUI();
 const GAME='chain';
 const HISTORY_LIMIT=300;
@@ -57,8 +57,9 @@ function save() {
 /**
  * @brief Refresh the board or display a transient chain frame.
  * @param [in] frame Optional board snapshot
+ * @param [in] refreshInfo Refresh metrics and controls when the committed state changes
  */
-function render(frame=null) {
+function render(frame=null,refreshInfo=true) {
   context.fillStyle='#1b2033';
   context.fillRect(0,0,canvas.width,canvas.height);
   context.fillStyle='#15192a';
@@ -90,7 +91,10 @@ function render(frame=null) {
     return;
   }
   renderChain();
-  renderCommon();
+  if (refreshInfo) {
+    renderInfo();
+    renderCommon();
+  }
 }
 
 /** 
@@ -119,7 +123,7 @@ function token(x,y,color,active) {
   context.fillText(SYMBOLS[color],left+CELL/2,top+CELL/2);
 }
 
-/** @brief Render the color chain board and previous chain breakdown. */
+/** @brief Render the color chain board and moving pair. */
 function renderChain() {
   state.board.forEach((row,y)=>row.forEach((color,x)=>{
     if(color) {
@@ -131,6 +135,10 @@ function renderChain() {
       token(x,y,color,true);
     }
   }
+}
+
+/** @brief Refresh the committed metrics, queue and previous chain breakdown. */
+function renderInfo() {
   byId('score').textContent=state.score;
   byId('lines').textContent=state.lines;
   byId('turns').textContent=state.turns;
@@ -219,7 +227,7 @@ function execute(action) {
     playChain(frames);
     return;
   }
-  render();
+  render(null,action==='drop');
   if (state.over&&!wasOver) {
     save();
     showGameNotice('ゲームオーバー');
@@ -342,13 +350,4 @@ document.addEventListener('visibilitychange',stop);
 setupHelp(stop);
 render();
 save();
-window.addEventListener('pageshow',event=>{
-  if (event.persisted) {
-    location.reload();
-  }
-});
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(()=> {
-    byId('storage').textContent='オフライン準備に失敗しました。';
-  });
-}
+setupPageLifecycle();
