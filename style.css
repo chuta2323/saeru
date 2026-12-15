@@ -222,6 +222,7 @@ html,body,.help-dialog,.mine-scroll,:where(body *){touch-action:manipulation}
 
 /* Touch play uses the entire workspace; desktop mouse controls remain available. */
 [data-game=chain] .workspace,[data-game=lines] .workspace{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+:is([data-game=chain],[data-game=lines]) .workspace :where(.board-panel,.board-panel *,.game-info,.game-info *){touch-action:none}
 @media(any-pointer:coarse){
   [data-game=chain] .controls,[data-game=lines] .controls,[data-game=lines] .lines-hold{display:none}
 }
