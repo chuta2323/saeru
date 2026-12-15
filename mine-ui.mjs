@@ -2,7 +2,7 @@
 import {create,reveal,flag,number,validSnapshot} from './mine.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI} from './game-ui.mjs';
+import {setupGameUI,setupPageLifecycle} from './game-ui.mjs';
 setupGameUI();
 const GAME='mine';
 const HISTORY_LIMIT=100;

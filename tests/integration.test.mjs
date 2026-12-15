@@ -160,8 +160,11 @@ for(const path of ['block.mjs','block.test.mjs','vendor/matter.mjs','vendor/Matt
 }
 assert.ok(read('chain.html').includes('url=./index.html'));
 assert.ok(assets.includes('./game-ui.mjs'));
-for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs']) {
-  assert.ok(read(path).includes('setupGameUI();'),path+' mounts shared UI');
+for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs','lines-ui.mjs','merge-ui.mjs']) {
+  const source=read(path);
+  assert.ok(source.includes('setupGameUI();'),path+' mounts shared UI');
+  assert.match(source,/import\s*\{[^}]*\bsetupPageLifecycle\b[^}]*\}\s*from\s*['"]\.\/game-ui\.mjs['"]/,path+' imports shared lifecycle');
+  assert.ok(source.includes('setupPageLifecycle();'),path+' initializes shared lifecycle');
 }
 assert.throws(()=>gameMarkup('unknown'),/Unknown game/);
 for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs']) {
