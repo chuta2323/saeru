@@ -145,8 +145,8 @@ async function fitsViewport(page) {
       const rect=selector=>document.querySelector(selector).getBoundingClientRect();
       const board=rect('#board,#route-board,#mine-board,#research-board');
       const info=rect('.game-info'),panel=rect('.board-panel'),session=rect('.session-bar');
-      const controls=rect('.controls,.action-bar,.mine-settings');
-      return info.bottom<=panel.top+1&&board.bottom<=session.top+1&&panel.bottom<=session.top+1&&session.bottom<=controls.top+1;
+      const controls=document.querySelector('.controls,.action-bar,.mine-settings');
+      return info.bottom<=panel.top+1&&board.bottom<=session.top+1&&panel.bottom<=session.top+1&&(!controls||!controls.getClientRects().length||session.bottom<=controls.getBoundingClientRect().top+1);
     });
     assert.ok(ordered,'Mobile readouts must precede the board and game controls must follow it');
     if (page.viewportSize().width>=320) {
@@ -266,15 +266,17 @@ async function center(locator) {
 async function fallingSwipes(page,context,engine) {
   const read=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')));
   const before=await read();
-  const board=page.locator('#board'),from=await center(board);
+  const board=page.locator('#board'),surface=page.locator('.workspace'),from=await center(board);
   const columns=before.game==='lines'?10:6;
   const cell=await board.evaluate((el,n)=>el.clientWidth/n,columns);
   const flick=Math.max(36,cell*1.5);
   assert.equal(await board.evaluate(el=>getComputedStyle(el).touchAction),'none');
-  await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y+flick},true);
+  assert.equal(await surface.evaluate(el=>getComputedStyle(el).touchAction),'none');
+  assert.deepEqual(await page.locator('.game-controls button:visible').evaluateAll(buttons=>buttons.map(button=>button.id)),['undo','redo']);
+  await swipe(page,context,engine,'.workspace',from,{x:from.x,y:from.y+flick},true);
   assert.deepEqual(await read(),before);
-  // Verify live movement and the drag/flick distinction using controlled pointer timing.
-  await board.evaluate(async(el,{from,cell})=>{
+  // Verify live movement, hold repeat, and cancellation using controlled pointer timing.
+  await surface.evaluate(async(el,{from,cell})=>{
     const read=()=>JSON.parse(localStorage.getItem('saeru.session.v1'));
     const capture=el.setPointerCapture;
     el.setPointerCapture=()=>{};
@@ -291,15 +293,26 @@ async function fallingSwipes(page,context,engine) {
       send('pointercancel',from.x+cell*.9,from.y);
       check(read().state.active.x===initial.state.active.x+1&&read().state.turns===initial.state.turns,'Cancel preserves movement without committing');
       send('pointerdown',from.x,from.y);
-      await new Promise(resolve=>setTimeout(resolve,250));
+      await new Promise(resolve=>setTimeout(resolve,150));
       send('pointermove',from.x,from.y+cell*2.1);
-      check(read().state.active.y===initial.state.active.y+2,'Slow down drag must descend live');
-      await new Promise(resolve=>setTimeout(resolve,100));
-      check(read().state.active.y===initial.state.active.y+2,'Stationary finger must not auto-fall');
-      send('pointermove',from.x,from.y+cell*3.1);
+      await new Promise(resolve=>setTimeout(resolve,200));
       send('pointerup',from.x,from.y+cell*3.1);
-      check(read().state.active.y===initial.state.active.y+3,'Down drag follows cell distance');
-      check(read().state.turns===initial.state.turns,'Slow release must not drop');
+      check(read().state.active.y===initial.state.active.y,'Slow down drag must not descend or drop');
+      send('pointerdown',from.x,from.y);
+      await new Promise(resolve=>setTimeout(resolve,480));
+      const descended=read().state.active.y;
+      check(descended>=initial.state.active.y+2,'Stationary hold must repeatedly descend');
+      send('pointerup',from.x,from.y);
+      await new Promise(resolve=>setTimeout(resolve,220));
+      check(read().state.active.y===descended,'Release must stop descent');
+      check(read().state.active.r===initial.state.active.r,'Hold release must not rotate');
+      send('pointerdown',from.x,from.y);
+      await new Promise(resolve=>setTimeout(resolve,280));
+      send('pointercancel',from.x,from.y);
+      const cancelled=read().state.active.y;
+      await new Promise(resolve=>setTimeout(resolve,220));
+      check(read().state.active.y===cancelled,'Cancellation must stop descent');
+      check(read().state.turns===initial.state.turns,'Hold must never commit');
       check(JSON.stringify(read().past)===JSON.stringify(initial.past),'Drag must not record history');
     } finally {
       send('pointercancel',from.x,from.y);
@@ -307,16 +320,16 @@ async function fallingSwipes(page,context,engine) {
     }
   },{from,cell});
   if (before.game==='lines') {
-    await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y-flick});
+    await swipe(page,context,engine,'.workspace',from,{x:from.x,y:from.y-flick});
     assert.equal((await read()).state.holdUsed,true);
     assert.equal((await read()).state.turns,before.state.turns);
     assert.equal((await read()).state.held,before.state.active.kind);
   } else {
     const beforeUp=await read();
-    await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y-flick});
+    await swipe(page,context,engine,'.workspace',from,{x:from.x,y:from.y-flick});
     assert.deepEqual(await read(),beforeUp,'CHAIN has no HOLD action');
   }
-  await swipe(page,context,engine,'#board',from,{x:from.x,y:from.y+flick});
+  await swipe(page,context,engine,'.workspace',from,{x:from.x,y:from.y+flick});
   await metric(page,'turns',before.state.turns+1);
   await page.locator('#reset').click();
 }
@@ -373,21 +386,21 @@ async function doubleTapGuard(page) {
   });
 }
 
-/** @brief Verify rapid native taps on rotation controls and the board.
+/** @brief Verify rapid native taps in the main area outside the board.
  * @param [in] page Playwright page
  */
 async function rapidChainTaps(page) {
   const rotation=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r);
-  const button=await center(page.locator('[data-action="cw"]'));
-  const board=await page.locator('#board').boundingBox();
-  const left={x:board.x+board.width*.25,y:board.y+board.height*.5};
-  const right={x:board.x+board.width*.75,y:board.y+board.height*.5};
+  const area=await page.locator('.workspace').boundingBox();
+  const info=await page.locator('.game-info').boundingBox();
+  const left={x:area.x+area.width*.25,y:info.y+info.height*.5};
+  const right={x:area.x+area.width*.75,y:info.y+info.height*.5};
   const before=await rotation();
   await page.touchscreen.tap(left.x,left.y);
   assert.equal(await rotation(),(before+3)%4,'Left half must rotate counterclockwise');
   await page.touchscreen.tap(right.x,right.y);
   assert.equal(await rotation(),before,'Right half must rotate clockwise');
-  for (const point of [button,left,right]) {
+  for (const point of [left,right]) {
     const before=await rotation();
     await page.touchscreen.tap(point.x,point.y);
     await page.touchscreen.tap(point.x,point.y);
@@ -449,7 +462,11 @@ try {
       await rapidChainTaps(page);
     }
     assert.ok(await page.locator('header').evaluate(header=>header.scrollWidth<=header.clientWidth),'Header must fit the viewport');
-    await activate(page.locator('[data-action="drop"]'));
+    if (viewport.width<600) {
+      await page.keyboard.press('ArrowUp');
+    } else {
+      await activate(page.locator('[data-action="drop"]'));
+    }
     await metric(page,'turns',1);
     assert.equal(await page.locator('#turns').textContent(),'1');
     await page.locator('#undo').click();
@@ -458,8 +475,12 @@ try {
     await metric(page,'turns',1);
     await page.reload();
     await metric(page,'turns',1);
-    await page.locator('[data-action="drop"]').focus();
-    await page.keyboard.press('Enter');
+    if (viewport.width<600) {
+      await page.keyboard.press('ArrowUp');
+    } else {
+      await page.locator('[data-action="drop"]').focus();
+      await page.keyboard.press('Enter');
+    }
     await metric(page,'turns',2);
     await page.locator('#undo').click();
     await metric(page,'turns',1);
@@ -480,7 +501,11 @@ try {
     await page.locator('#undo').click();
     await metric(page,'turns',1);
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state),stored.turnStart);
-    await activate(page.locator('[data-action="drop"]'));
+    if (viewport.width<600) {
+      await page.keyboard.press('ArrowUp');
+    } else {
+      await activate(page.locator('[data-action="drop"]'));
+    }
     await metric(page,'turns',2);
     assert.equal(await page.locator('#redo').isDisabled(),true);
     // A forced two-chain fixture exercises actual visual stages and input locking.
@@ -774,7 +799,11 @@ try {
     const draft=await readLines();
     await page.reload();
     assert.deepEqual(await readLines(),draft);
-    await activate(page.locator('[data-action="drop"]'));
+    if (viewport.width<600) {
+      await page.keyboard.press('ArrowUp');
+    } else {
+      await activate(page.locator('[data-action="drop"]'));
+    }
     await metric(page,'turns',1);
     const placedLines=await readLines();
     assert.deepEqual(placedLines.past,[initialLines.state]);
@@ -798,8 +827,16 @@ try {
     await metric(page,'turns',1);
     assert.deepEqual((await readLines()).state,placedLines.state);
     await activate(page.locator('#undo'));
-    await activate(page.locator('[data-action="hold"]'));
-    await activate(page.locator('[data-action="drop"]'));
+    if (viewport.width<600) {
+      await page.keyboard.press('w');
+    } else {
+      await activate(page.locator('[data-action="hold"]'));
+    }
+    if (viewport.width<600) {
+      await page.keyboard.press('ArrowUp');
+    } else {
+      await activate(page.locator('[data-action="drop"]'));
+    }
     assert.equal(await page.locator('#redo').isDisabled(),true);
     assert.equal((await readLines()).past.length,1);
     // Convert existing action histories, including a partially moved active piece.
