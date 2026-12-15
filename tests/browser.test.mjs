@@ -82,6 +82,10 @@ async function compactGame(page,name) {
     assert.ok(await page.evaluate(()=>document.querySelector('.mine-settings').getBoundingClientRect().top>=document.querySelector('.board-panel').getBoundingClientRect().bottom-1),'MINES difficulty must follow the field');
   }
   assert.deepEqual(await page.locator('.top-bar .seed-bar button').evaluateAll(buttons=>buttons.map(button=>button.id)),['reset','undo','redo']);
+  assert.ok(await page.evaluate(()=>{
+    const reset=document.querySelector('#reset').getBoundingClientRect(),undo=document.querySelector('#undo').getBoundingClientRect(),redo=document.querySelector('#redo').getBoundingClientRect();
+    return undo.left-reset.right>=redo.left-undo.right+3&&Math.abs(reset.top-undo.top)<=1;
+  }),'Start and history controls must have a distinct group gap');
   assert.match(await page.locator('#seed').inputValue(),/^[0-9A-F]{8}$/);
   assert.equal(await page.locator('.game-info .metrics').count(),1);
   assert.equal(await page.locator('#status').count(),0);

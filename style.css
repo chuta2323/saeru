@@ -22,7 +22,7 @@ nav a,nav .selected{padding:6px 0;font-size:.95rem}
 aside{gap:8px}.metrics{gap:6px}.metrics div,.tools{padding:6px 8px}
 .metrics strong{margin-top:2px;font-size:1.1rem}.tools{gap:4px 8px}
 .icon-button{font-size:1.3rem;line-height:1;min-width:44px;min-height:44px;padding:4px;text-align:center}
-.session-bar{display:flex;align-items:center;gap:4px;flex:0 0 auto}
+.session-bar{display:flex;align-items:center;gap:4px;flex:0 0 auto;margin-inline-start:4px}
 .seed-bar label,.mine-settings label{font-size:.8rem;color:#b2bdd6}
 .seed-bar{display:flex;align-items:center;gap:4px;min-width:0}
 .seed-bar input{width:calc(8ch + 14px);min-width:0;padding:6px;font-family:monospace;font-size:16px;text-transform:uppercase}
