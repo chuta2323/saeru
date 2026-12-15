@@ -2,7 +2,7 @@
 import {create,reveal,flag,number,validSnapshot} from './mine.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI} from './game-ui.mjs';
+import {setupGameUI,setupPageLifecycle} from './game-ui.mjs';
 setupGameUI();
 const GAME='mine';
 const HISTORY_LIMIT=100;
@@ -276,11 +276,4 @@ byId('seed').value=formatSeed(state.seed);
 byId('level').value=state.level;
 render();
 save();
-window.addEventListener('pageshow',event=>{
-  if (event.persisted) {
-    location.reload();
-  }
-});
-if('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(()=>{byId('storage').textContent='オフライン準備に失敗しました。';});
-}
+setupPageLifecycle();

@@ -116,6 +116,12 @@ for(const page of PAGES) {
   const toolbar=html.match(/<div class="top-bar">([\s\S]*?)<section class="/)?.[1];
   assert.ok(toolbar?.includes('class="help-bar"')&&toolbar.includes('class="seed-bar"')&&toolbar.includes('id="seed"')&&toolbar.includes('id="reset"'),page+' shared start toolbar');
   assert.ok(toolbar.indexOf('class="help-bar"')<toolbar.indexOf('class="seed-bar"'),page+' help before seed');
+  assert.ok(!toolbar.includes('id="level"'),page+' common toolbar excludes game-specific difficulty');
+  if (game==='mine') {
+    assert.match(source,/<div class="board-panel">[\s\S]*?<\/div>\s*<div class="mine-settings">[\s\S]*?id="level"/,'MINES difficulty follows the board');
+  } else {
+    assert.ok(!source.includes('id="level"'),page+' no MINES difficulty');
+  }
   assert.ok(/<button id="reset"[^>]*><svg\b/.test(toolbar),page+' play icon');
   assert.ok(toolbar.indexOf('id="reset"')<toolbar.indexOf('id="undo"')&&toolbar.indexOf('id="undo"')<toolbar.indexOf('id="redo"'),page+' shared history order');
   assert.ok(!html.includes('id="help-score"')&&html.includes(game==='mine'?'記録・得点':'スコア計算'),page+' merged gameplay help');
@@ -154,8 +160,11 @@ for(const path of ['block.mjs','block.test.mjs','vendor/matter.mjs','vendor/Matt
 }
 assert.ok(read('chain.html').includes('url=./index.html'));
 assert.ok(assets.includes('./game-ui.mjs'));
-for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs']) {
-  assert.ok(read(path).includes('setupGameUI();'),path+' mounts shared UI');
+for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs','lines-ui.mjs','merge-ui.mjs']) {
+  const source=read(path);
+  assert.ok(source.includes('setupGameUI();'),path+' mounts shared UI');
+  assert.match(source,/import\s*\{[^}]*\bsetupPageLifecycle\b[^}]*\}\s*from\s*['"]\.\/game-ui\.mjs['"]/,path+' imports shared lifecycle');
+  assert.ok(source.includes('setupPageLifecycle();'),path+' initializes shared lifecycle');
 }
 assert.throws(()=>gameMarkup('unknown'),/Unknown game/);
 for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs']) {

@@ -2,7 +2,7 @@
 import * as engine from './lines.mjs';
 import {loadSession,restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI,bindFallingGesture} from './game-ui.mjs';
+import {setupGameUI,setupPageLifecycle,bindFallingGesture} from './game-ui.mjs';
 setupGameUI();
 const GAME='lines';
 const HISTORY_LIMIT=100;
@@ -257,13 +257,4 @@ restore();byId('seed').value=formatSeed(state.seed);render();save();
 if (migrated) {
   showGameNotice('LINESのルールが変わりました','旧盤面と履歴は端末内に退避し、同じシードで新しいゲームを開始しました。');
 }
-window.addEventListener('pageshow',event=>{
-  if (event.persisted) {
-    location.reload();
-  }
-});
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(()=>{
-    byId('storage').textContent='オフライン準備に失敗しました。';
-  });
-}
+setupPageLifecycle();

@@ -2,7 +2,7 @@
 import * as engine from './merge.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI,bindBoardGesture,bindDraftCommands} from './game-ui.mjs';
+import {setupGameUI,setupPageLifecycle,bindBoardGesture,bindDraftCommands} from './game-ui.mjs';
 const HISTORY_LIMIT=100;
 setupGameUI();
 const game='merge',byId=id=>document.getElementById(id),board=byId('research-board');
@@ -67,23 +67,35 @@ bindBoardGesture(board,(direction,start,end)=>{
 function render() {
   candidate=engine.commit(state,selection);
   buttons.forEach((button,i)=>{
-    const value=state.board[i];
-    button.textContent=value?String(value):'';
-    button.classList.toggle('occupied',!!value);
-    button.classList.toggle('selected',selection.includes(i));
-    button.classList.toggle('invalid',selection.includes(i)&&!candidate&&!(selection.length===1&&value));
-    button.classList.toggle('destination',selection.length===2&&selection[1]===i);
-    button.setAttribute('aria-label',(Math.floor(i/engine.SIZE)+1)+'行 '+(i%engine.SIZE+1)+'列 '+(value||'空き'));
-    button.setAttribute('aria-pressed',String(selection.includes(i)));
-    if (selection.length===2&&selection.includes(i)) {
-      button.setAttribute('aria-label',button.getAttribute('aria-label')+(selection[1]===i?' 合成先':' 合成元'));
+    const value=state.board[i],selected=selection.includes(i),destination=selection.length===2&&selection[1]===i;
+    const content=value?String(value):'';
+    const invalid=selected&&!candidate&&!(selection.length===1&&value);
+    const className='research-cell'+(value?' occupied':'')+(selected?' selected':'')+(invalid?' invalid':'')+(destination?' destination':'');
+    const label=(Math.floor(i/engine.SIZE)+1)+'行 '+(i%engine.SIZE+1)+'列 '+(value||'空き')+(selection.length===2&&selected?(destination?' 合成先':' 合成元'):'');
+    if (button.textContent!==content) {
+      button.textContent=content;
     }
-    button.tabIndex=i===cursor?0:-1;
+    if (button.className!==className) {
+      button.className=className;
+    }
+    if (button.getAttribute('aria-label')!==label) {
+      button.setAttribute('aria-label',label);
+    }
+    if (button.getAttribute('aria-pressed')!==String(selected)) {
+      button.setAttribute('aria-pressed',String(selected));
+    }
+    const tabIndex=i===cursor?0:-1;
+    if (button.tabIndex!==tabIndex) {
+      button.tabIndex=tabIndex;
+    }
   });
-  for (const key of ['score','turns','merges']) {
-    byId(key).textContent=state[key];
+  const metrics={score:state.score,turns:state.turns,merges:state.merges,piece:engine.description(state)};
+  for (const [id,value] of Object.entries(metrics)) {
+    const element=byId(id),text=String(value);
+    if (element.textContent!==text) {
+      element.textContent=text;
+    }
   }
-  byId('piece').textContent=engine.description(state);
   board.toggleAttribute('data-draft',selection.length>0);
   board.toggleAttribute('data-confirmable',!!candidate);
   byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
@@ -161,11 +173,4 @@ document.addEventListener('keydown',event=>{
 });
 setupHelp();
 restore();byId('seed').value=formatSeed(state.seed);render();save();
-window.addEventListener('pageshow',event=>{
-  if (event.persisted) {
-    location.reload();
-  }
-});
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.register('./sw.js').catch(()=>{byId('storage').textContent='オフライン準備に失敗しました。';});
-}
+setupPageLifecycle();

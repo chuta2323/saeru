@@ -39,6 +39,34 @@ async function ready() {
 }
 
 /**
+ * @brief Observe distinct mutated descendants without altering game input.
+ * @param [in] page Playwright page
+ * @param [in] root Observed DOM container selector
+ * @param [in] cell Cell selector, or null to count all mutated targets
+ */
+async function observeUpdates(page,root,cell=null) {
+  await page.evaluate(({root,cell})=>{
+    const targets=new Set();
+    const record=records=>{
+      for (const mutation of records) {
+        const element=mutation.target instanceof Element?mutation.target:mutation.target.parentElement;
+        const target=cell?element.closest(cell):element;
+        if (target) {
+          targets.add(target);
+        }
+      }
+    };
+    const observer=new MutationObserver(record);
+    observer.observe(document.querySelector(root),{childList:true,attributes:true,subtree:true,characterData:true});
+    window.finishUpdateObservation=()=>{
+      record(observer.takeRecords());
+      observer.disconnect();
+      return targets.size;
+    };
+  },{root,cell});
+}
+
+/**
  * @brief Assert a visible metric value.
  * @param [in] page Playwright page
  * @param [in] id Element ID
@@ -76,7 +104,16 @@ async function compactGame(page,name) {
   assert.equal(await page.locator('.top-bar .seed-bar #seed').count(),1);
   assert.equal(await page.locator('.top-bar .seed-bar #reset svg').count(),1);
   assert.equal(await page.locator('.game-controls').count(),0);
+  assert.equal(await page.locator('.top-bar #level').count(),0);
+  assert.equal(await page.locator('.mine-workspace > .board-panel + .mine-settings #level').count(),name==='MINES'?1:0);
+  if (name==='MINES') {
+    assert.ok(await page.evaluate(()=>document.querySelector('.mine-settings').getBoundingClientRect().top>=document.querySelector('.board-panel').getBoundingClientRect().bottom-1),'MINES difficulty must follow the field');
+  }
   assert.deepEqual(await page.locator('.top-bar .seed-bar button').evaluateAll(buttons=>buttons.map(button=>button.id)),['reset','undo','redo']);
+  assert.ok(await page.evaluate(()=>{
+    const reset=document.querySelector('#reset').getBoundingClientRect(),undo=document.querySelector('#undo').getBoundingClientRect(),redo=document.querySelector('#redo').getBoundingClientRect();
+    return undo.left-reset.right>=redo.left-undo.right+3&&Math.abs(reset.top-undo.top)<=1;
+  }),'Start and history controls must have a distinct group gap');
   assert.match(await page.locator('#seed').inputValue(),/^[0-9A-F]{8}$/);
   assert.equal(await page.locator('.game-info .metrics').count(),1);
   assert.equal(await page.locator('#status').count(),0);
@@ -148,7 +185,8 @@ async function fitsViewport(page) {
       const rect=selector=>document.querySelector(selector).getBoundingClientRect();
       const board=rect('#board,#route-board,#mine-board,#research-board');
       const info=rect('.game-info'),panel=rect('.board-panel'),session=rect('.session-bar');
-      return session.bottom<=info.top+1&&info.bottom<=panel.top+1&&board.bottom<=panel.bottom+1;
+      const settings=document.querySelector('.mine-settings')?.getBoundingClientRect();
+      return session.bottom<=info.top+1&&info.bottom<=panel.top+1&&board.bottom<=panel.bottom+1&&(!settings||settings.top>=panel.bottom-1&&settings.bottom<=document.querySelector('footer').getBoundingClientRect().top+1);
     });
     assert.ok(ordered,'Mobile session controls and readouts must precede the board');
     if (page.viewportSize().width>=360) {
@@ -542,8 +580,10 @@ try {
       assert.equal(token.radius,'50%');
     }
     const initialChain=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state);
+    await observeUpdates(page,'.game-info');
     await page.keyboard.press('a');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r),3);
+    assert.equal(await page.evaluate(()=>window.finishUpdateObservation()),0,'CHAIN rotation must not rewrite committed metrics');
     await page.keyboard.press('d');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r),0);
     assert.deepEqual(await page.locator('header .game-tabs a').evaluateAll(links=>links.map(link=>link.getAttribute('aria-label'))),['MINES','LINES','CHAIN','ROUTE','MERGE']);
@@ -626,8 +666,10 @@ try {
       await mobileSizes(page);
       await sharedZoomPolicy(page,'.route-cell');
     }
+    await observeUpdates(page,'#route-board','.route-cell');
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('.route-cell').nth(1).getAttribute('tabindex'),'0');
+    assert.equal(await page.evaluate(()=>window.finishUpdateObservation()),2,'ROUTE cursor movement updates only the old and new cells');
     await activate(page.locator('.route-cell').nth(0));
     await activate(page.locator('.route-cell').nth(1));
     assert.equal(await page.locator('#undo').isDisabled(),true);
@@ -1007,7 +1049,9 @@ try {
       await sharedZoomPolicy(page,'.research-cell');
     }
     const initialMerge=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    await observeUpdates(page,'#research-board','.research-cell');
     await activate(page.locator('.research-cell').first());
+    assert.equal(await page.evaluate(()=>window.finishUpdateObservation()),1,'MERGE selection updates only the selected cell');
     assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialMerge);
     await activate(page.locator('.metrics'));
     assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),null);
