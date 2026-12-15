@@ -13,13 +13,6 @@ const PALETTE=['#53c9e4','#efd14e','#a975df','#62c879','#eb666e','#557de1','#ef9
 const LEGACY_COLOR='#647990';
 const byId=id=>document.getElementById(id);
 const canvas=byId('board'),ctx=canvas.getContext('2d'),heldCanvas=byId('lines-held'),nextCanvas=byId('lines-next'),laterCanvas=byId('lines-later');
-const holdButton=document.createElement('button');
-holdButton.className='icon-button lines-hold';
-holdButton.dataset.action='hold';
-holdButton.textContent='HOLD';
-holdButton.setAttribute('aria-label','HOLD (W)');
-holdButton.title='HOLD (W)';
-document.querySelector('.session-bar').append(holdButton);
 let state=engine.create(randomSeed()),past=[],future=[],blockedSave=false,migrated=false;
 let turnStart=structuredClone(state);
 let repeating=null,timer=null;
@@ -157,9 +150,6 @@ function render() {
   updateLamp('b2b-lamp','BACK-TO-BACK',(state.backToBack??0)>1);
   updateLamp('all-clear-lamp','ALL CLEAR',!!event?.allClear);
   byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
-  document.querySelectorAll('[data-action]').forEach(button=>{
-    button.disabled=state.over||(button===holdButton&&state.holdUsed);
-  });
 }
 /** @brief Apply an action, recording only completed placements. @param [in] action Action name */
 function execute(action) {
@@ -254,37 +244,6 @@ document.addEventListener('keyup',event=>{
   if (repeating===event.key.toLowerCase()) {
     stop();
   }
-});
-document.querySelectorAll('[data-action]').forEach(button=>{
-  const action=button.dataset.action;
-  if (!REPEAT.has(action)) {
-    button.addEventListener('click',()=>start(action,null));return;
-  }
-  let pointerHandled=false;
-  button.addEventListener('keydown',event=>{
-    if (event.key==='Enter'||event.key===' ') {
-      pointerHandled=false;
-    }
-  });
-  button.addEventListener('pointerdown',event=>{
-    if (event.button!==0) return;
-    pointerHandled=true;event.preventDefault();button.setPointerCapture(event.pointerId);start(action,event.pointerId);
-  });
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
-    button.addEventListener(type,event=>{
-      if (repeating===event.pointerId) {
-        stop();
-      }
-    });
-  }
-  button.addEventListener('click',event=>{
-    if (pointerHandled) {
-      pointerHandled=false;return;
-    }
-    if (event.detail===0) {
-      execute(action);
-    }
-  });
 });
 bindFallingGesture(canvas,engine.WIDTH,action=>{
   stop();

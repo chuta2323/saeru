@@ -2,7 +2,7 @@
 import {create,validSnapshot,valid,adjacent,swap,matches,commit,WIDTH,HEIGHT} from './route.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI} from './game-ui.mjs';
+import {setupGameUI,bindDraftCommands} from './game-ui.mjs';
 setupGameUI();
 const GAME='route';
 const HISTORY_LIMIT=100;
@@ -59,8 +59,8 @@ function render() {
   byId('best').textContent=state.maxCombos;
   byId('preview').textContent=draft?groups.length+'コンボ候補 / '+(path.length-1)+'移動':'';
   byId('steps').textContent=state.steps.length?state.steps.map((s,i)=>(i+1)+'段目：'+s.combos+'コンボ / '+s.count+'個 / +'+s.points+'点').join(' · '):'直前のコンボなし';
-  byId('confirm').disabled=!draft||path.length<2;
-  byId('cancel').disabled=!draft;
+  grid.toggleAttribute('data-draft',!!draft);
+  grid.toggleAttribute('data-confirmable',!!draft&&path.length>=2);
   byId('undo').disabled=!past.length;
   byId('redo').disabled=!future.length;
 }
@@ -226,26 +226,7 @@ document.addEventListener('keydown',event=>{
     }
   }
 });
-const confirmButton=byId('confirm');
-let confirmTouch=null;
-confirmButton.addEventListener('pointerdown',event=>{
-  if(event.pointerType==='touch'&&event.isPrimary){
-    confirmTouch={id:event.pointerId,x:event.clientX,y:event.clientY};
-  }
-});
-confirmButton.addEventListener('pointercancel',()=>{confirmTouch=null;});
-confirmButton.addEventListener('pointerup',event=>{
-  if(confirmTouch?.id!==event.pointerId)return;
-  const start=confirmTouch;
-  confirmTouch=null;
-  // Some touch browsers omit the compatibility click following a captured board drag.
-  if(Math.hypot(event.clientX-start.x,event.clientY-start.y)<=8&&document.elementFromPoint(event.clientX,event.clientY)===confirmButton){
-    confirm();
-  }
-});
-// Keyboard, assistive technology and mouse activation. A committed draft cannot run twice.
-confirmButton.addEventListener('click',confirm);
-byId('cancel').addEventListener('click',cancel);
+bindDraftCommands(grid,target=>!!draft&&path.length>=2&&buttons.indexOf(target.closest('.route-cell'))===path[path.length-1],confirm,cancel,()=>!helpOpen());
 byId('undo').addEventListener('click',()=>history(true));
 byId('redo').addEventListener('click',()=>history(false));
 byId('reset').addEventListener('click',()=>{

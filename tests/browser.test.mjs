@@ -77,6 +77,7 @@ async function compactGame(page,name) {
   assert.equal(await page.locator('.top-bar .seed-bar #reset svg').count(),1);
   assert.equal(await page.locator('.game-controls #undo,.game-controls #redo').count(),2);
   assert.equal(await page.locator('.game-controls #seed,.game-controls #reset').count(),0);
+  assert.deepEqual(await page.locator('.game-controls button').evaluateAll(buttons=>buttons.map(button=>button.id)),['undo','redo']);
   assert.equal(await page.locator('.game-info .metrics').count(),1);
   assert.equal(await page.locator('#status').count(),0);
   assert.equal(await page.locator('#game-notice').count(),1);
@@ -145,7 +146,7 @@ async function fitsViewport(page) {
       const rect=selector=>document.querySelector(selector).getBoundingClientRect();
       const board=rect('#board,#route-board,#mine-board,#research-board');
       const info=rect('.game-info'),panel=rect('.board-panel'),session=rect('.session-bar');
-      const controls=document.querySelector('.controls,.action-bar,.mine-settings');
+      const controls=document.querySelector('.research-piece,.mine-settings');
       return info.bottom<=panel.top+1&&board.bottom<=session.top+1&&panel.bottom<=session.top+1&&(!controls||!controls.getClientRects().length||session.bottom<=controls.getBoundingClientRect().top+1);
     });
     assert.ok(ordered,'Mobile readouts must precede the board and game controls must follow it');
@@ -380,9 +381,9 @@ async function doubleTapGuard(page) {
       button.click();
       check(tap(button)&&clicks===2,'Second tap must suppress zoom and forward exactly one click');
       reset();
-      button.dataset.action='left';
+      button.id='research-board';
       check(!tap(button)&&tap(button)&&clicks===2,'Pointer-handled actions must not get synthetic clicks');
-      delete button.dataset.action;
+      button.removeAttribute('id');
       reset();
       tap(button);
       emit(button,'touchstart',[point]);
@@ -462,6 +463,46 @@ async function sharedZoomPolicy(page,boardSelector) {
   await metric(page,'turns',0);
 }
 
+/** @brief Hold the current destination without moving, using touch or mouse.
+ * @param [in] page Playwright page
+ * @param [in] context Browser context
+ * @param [in] engine Browser type
+ * @param [in] locator Destination cell
+ * @param [in] touch Whether this is a mobile context
+ */
+async function confirmHold(page,context,engine,locator,touch) {
+  const point=await center(locator);
+  if (touch&&engine===chromium) {
+    const cdp=await context.newCDPSession(page);
+    try {
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:1}]});
+      await page.waitForTimeout(520);
+      await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    } finally {
+      await cdp.detach();
+    }
+  } else if (touch) {
+    await locator.evaluate(async(cell,point)=>{
+      const board=cell.closest('#route-board,#research-board'),capture=board.setPointerCapture;
+      board.setPointerCapture=()=>{};
+      const props={pointerId:1,pointerType:'touch',isPrimary:true,button:0,clientX:point.x,clientY:point.y,bubbles:true,cancelable:true};
+      try {
+        cell.dispatchEvent(new PointerEvent('pointerdown',props));
+        await new Promise(resolve=>setTimeout(resolve,520));
+        cell.dispatchEvent(new PointerEvent('pointerup',props));
+        board.dispatchEvent(new PointerEvent('lostpointercapture',props));
+      } finally {
+        board.setPointerCapture=capture;
+      }
+    },point);
+  } else {
+    await page.mouse.move(point.x,point.y);
+    await page.mouse.down();
+    await page.waitForTimeout(520);
+    await page.mouse.up();
+  }
+}
+
 try {
   for(const [engine,viewports] of [[chromium,[{width:1280,height:900},{width:390,height:844}]],[webkit,[{width:390,height:844}]]]) {
     browser=await engine.launch({headless:true});
@@ -515,11 +556,7 @@ try {
       await sharedZoomPolicy(page,'#board');
     }
     assert.ok(await page.locator('header').evaluate(header=>header.scrollWidth<=header.clientWidth),'Header must fit the viewport');
-    if (viewport.width<600) {
-      await page.keyboard.press('ArrowUp');
-    } else {
-      await activate(page.locator('[data-action="drop"]'));
-    }
+    await page.keyboard.press('ArrowUp');
     await metric(page,'turns',1);
     assert.equal(await page.locator('#turns').textContent(),'1');
     await page.locator('#undo').click();
@@ -528,12 +565,7 @@ try {
     await metric(page,'turns',1);
     await page.reload();
     await metric(page,'turns',1);
-    if (viewport.width<600) {
-      await page.keyboard.press('ArrowUp');
-    } else {
-      await page.locator('[data-action="drop"]').focus();
-      await page.keyboard.press('Enter');
-    }
+    await page.keyboard.press('ArrowUp');
     await metric(page,'turns',2);
     await page.locator('#undo').click();
     await metric(page,'turns',1);
@@ -554,11 +586,7 @@ try {
     await page.locator('#undo').click();
     await metric(page,'turns',1);
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state),stored.turnStart);
-    if (viewport.width<600) {
-      await page.keyboard.press('ArrowUp');
-    } else {
-      await activate(page.locator('[data-action="drop"]'));
-    }
+    await page.keyboard.press('ArrowUp');
     await metric(page,'turns',2);
     assert.equal(await page.locator('#redo').isDisabled(),true);
     // A forced two-chain fixture exercises actual visual stages and input locking.
@@ -602,18 +630,22 @@ try {
     await activate(page.locator('.route-cell').nth(0));
     await activate(page.locator('.route-cell').nth(1));
     assert.equal(await page.locator('#undo').isDisabled(),true);
-    await activate(page.locator('#confirm'));
+    await activate(page.locator('.metrics'));
+    assert.equal(await page.locator('#route-board').getAttribute('data-draft'),null);
+    await activate(page.locator('.route-cell').nth(0));
+    await activate(page.locator('.route-cell').nth(1));
+    await confirmHold(page,context,engine,page.locator('.route-cell.carried'),viewport.width<600);
     await metric(page,'turns',1);
     await activate(page.locator('.route-cell').nth(0));
     await activate(page.locator('.route-cell').nth(1));
     await page.locator('#undo').click();
     await metric(page,'turns',0);
-    assert.equal(await page.locator('#confirm').isDisabled(),true);
+    assert.equal(await page.locator('#route-board').getAttribute('data-confirmable'),null);
     await activate(page.locator('.route-cell').nth(0));
     assert.equal(await page.locator('#redo').isEnabled(),true);
     await page.locator('#redo').click();
     await metric(page,'turns',1);
-    assert.equal(await page.locator('#cancel').isDisabled(),true);
+    assert.equal(await page.locator('#route-board').getAttribute('data-draft'),null);
     await page.locator('#undo').click();
     await metric(page,'turns',0);
     // A known matching route retains separate tiles and only reports an aggregate count.
@@ -627,7 +659,7 @@ try {
         await session.send('Input.dispatchTouchEvent',{type,touchPoints});
       }
       await metric(page,'turns',0);
-      await page.locator('#confirm').tap();
+      await confirmHold(page,context,engine,page.locator('.route-cell.carried'),true);
       await metric(page,'turns',1);
       await page.locator('#undo').click();
       await metric(page,'turns',0);
@@ -650,7 +682,7 @@ try {
     assert.equal(await page.locator('.route-cell').count(),35);
     assert.deepEqual(await page.locator('.route-cell').allTextContents().then(values=>values.slice(0,4)),['1','1','1','2']);
     assert.equal(await page.locator('.route-cell.matched').count(),0);
-    await activate(page.locator('#confirm'));
+    await confirmHold(page,context,engine,page.locator('.route-cell.carried'),viewport.width<600);
     await metric(page,'turns',1);
     await page.getByRole('link',{name:'MINES'}).click();
     await page.locator('.mine-cell').first().waitFor({state:'visible'});
@@ -849,17 +881,16 @@ try {
     await page.keyboard.press('h');
     assert.deepEqual(await readLines(),beforeHold);
     await page.keyboard.press('w');
-    assert.equal(await page.locator('[data-action="hold"]').isDisabled(),true);
+    assert.equal((await readLines()).state.holdUsed,true);
+    const heldOnce=await readLines();
+    await page.keyboard.press('w');
+    assert.deepEqual(await readLines(),heldOnce,'Second HOLD in the same turn must be ignored');
     assert.equal((await readLines()).past.length,0);
     assert.equal(await page.locator('#undo').isDisabled(),true);
     const draft=await readLines();
     await page.reload();
     assert.deepEqual(await readLines(),draft);
-    if (viewport.width<600) {
-      await page.keyboard.press('ArrowUp');
-    } else {
-      await activate(page.locator('[data-action="drop"]'));
-    }
+    await page.keyboard.press('ArrowUp');
     await metric(page,'turns',1);
     const placedLines=await readLines();
     assert.deepEqual(placedLines.past,[initialLines.state]);
@@ -876,23 +907,15 @@ try {
     await activate(page.locator('#undo'));
     await metric(page,'turns',0);
     assert.deepEqual((await readLines()).state,initialLines.state);
-    assert.equal(await page.locator('[data-action="hold"]').isEnabled(),true);
+    assert.equal((await readLines()).state.holdUsed,false);
     await page.keyboard.press('ArrowRight');
     assert.equal(await page.locator('#redo').isEnabled(),true);
     await activate(page.locator('#redo'));
     await metric(page,'turns',1);
     assert.deepEqual((await readLines()).state,placedLines.state);
     await activate(page.locator('#undo'));
-    if (viewport.width<600) {
-      await page.keyboard.press('w');
-    } else {
-      await activate(page.locator('[data-action="hold"]'));
-    }
-    if (viewport.width<600) {
-      await page.keyboard.press('ArrowUp');
-    } else {
-      await activate(page.locator('[data-action="drop"]'));
-    }
+    await page.keyboard.press('w');
+    await page.keyboard.press('ArrowUp');
     assert.equal(await page.locator('#redo').isDisabled(),true);
     assert.equal((await readLines()).past.length,1);
     // Convert existing action histories, including a partially moved active piece.
@@ -985,10 +1008,10 @@ try {
     const initialMerge=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
     await activate(page.locator('.research-cell').first());
     assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialMerge);
-    await activate(page.locator('#cancel'));
-    assert.equal(await page.locator('#confirm').isDisabled(),true);
+    await activate(page.locator('.metrics'));
+    assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),null);
     await activate(page.locator('.research-cell').first());
-    await activate(page.locator('#confirm'));
+    await confirmHold(page,context,engine,page.locator('.research-cell').first(),viewport.width<600);
     await metric(page,'turns',1);
     await page.evaluate(async()=>{
       const {create}=await import('./merge.mjs');
@@ -1002,17 +1025,17 @@ try {
       const before=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
       await swipe(page,context,engine,'#research-board',await center(cells.nth(0)),await center(cells.nth(1)));
       assert.equal(await cells.nth(1).getAttribute('aria-pressed'),'true');
-      assert.equal(await page.locator('#confirm').isDisabled(),false);
+      assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),'');
       assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),before);
-      await activate(page.locator('#cancel'));
+      await activate(page.locator('.metrics'));
     }
     await activate(cells.nth(0));
     await activate(cells.nth(2));
-    assert.equal(await page.locator('#confirm').isDisabled(),true);
-    await activate(page.locator('#cancel'));
+    assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),null);
+    await activate(page.locator('.metrics'));
     await activate(cells.nth(0));
     await activate(cells.nth(1));
-    await activate(page.locator('#confirm'));
+    await confirmHold(page,context,engine,cells.nth(1),viewport.width<600);
     await metric(page,'turns',1);
     await metric(page,'merges',1);
     assert.deepEqual(await cells.allTextContents().then(values=>values.slice(0,3)),['','2','2']);

@@ -2,7 +2,7 @@
 import * as engine from './merge.mjs';
 import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
-import {setupGameUI,bindBoardGesture} from './game-ui.mjs';
+import {setupGameUI,bindBoardGesture,bindDraftCommands} from './game-ui.mjs';
 const HISTORY_LIMIT=100;
 setupGameUI();
 const game='merge',byId=id=>document.getElementById(id),board=byId('research-board');
@@ -84,7 +84,8 @@ function render() {
     byId(key).textContent=state[key];
   }
   byId('piece').textContent=engine.description(state);
-  byId('confirm').disabled=!candidate;byId('cancel').disabled=!selection.length;
+  board.toggleAttribute('data-draft',selection.length>0);
+  board.toggleAttribute('data-confirmable',!!candidate);
   byId('undo').disabled=!past.length;byId('redo').disabled=!future.length;
 }
 /** @brief Discard the provisional selection. */
@@ -112,8 +113,7 @@ function history(backward) {
   dest.push(state);state=source.pop();save();
   render();
 }
-byId('confirm').addEventListener('click',confirm);
-byId('cancel').addEventListener('click',cancel);
+bindDraftCommands(board,target=>!!candidate&&buttons.indexOf(target.closest('.research-cell'))===selection[selection.length-1],confirm,cancel,()=>!helpOpen());
 byId('undo').addEventListener('click',()=>history(true));
 byId('redo').addEventListener('click',()=>history(false));
 byId('reset').addEventListener('click',()=>{

@@ -107,6 +107,7 @@ for(const page of PAGES) {
     assert.ok(html.includes('<span class="metric-unit">'+unit+'</span>') && html.match(new RegExp('<strong id="'+id+'">[0-9]+</strong><span class="metric-unit">')),page+' metric: '+id);
   }
   assert.ok(html.includes('v'+VERSION+' · '),page+' version');
+  assert.ok(!/data-action=|id="confirm"|id="cancel"/.test(source),page+' no dedicated game action buttons');
   assert.ok(html.indexOf('<div class="game-info">')<html.indexOf('<div class="board-panel">')&&html.indexOf('<div class="board-panel">')<html.indexOf('<aside class="game-controls"'),page+' readouts, board, controls order');
   if (page==='mine.html') {
     assert.ok(!html.includes('id="mode"'),'No flag mode button');

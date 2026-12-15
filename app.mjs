@@ -169,9 +169,6 @@ function renderCommon() {
   byId('undo').disabled=playingChain||!past.length;
   byId('redo').disabled=playingChain||!future.length;
   byId('reset').disabled=playingChain;
-  document.querySelectorAll('[data-action]').forEach(button=>{
-    button.disabled=playingChain||state.over;
-  });
   canvas.setAttribute('aria-label','CHAIN盤面、得点 '+state.score+(state.over?'、ゲームオーバー':'、操作中 '+state.active.colors.join('/')));
 }
 
@@ -334,44 +331,6 @@ document.addEventListener('keyup',event=>{
   if (repeating===event.key.toLowerCase()) {
     stop();
   }
-});
-document.querySelectorAll('[data-action]').forEach(button=>{
-  const action=button.dataset.action;
-  if (!REPEAT.has(action)) {
-    // Native click covers mouse, touch and keyboard without a second execution on pointerdown.
-    button.addEventListener('click',()=>start(action,null));
-    return;
-  }
-  let pointerHandled=false;
-  button.addEventListener('keydown',event=>{
-    if (event.key==='Enter'||event.key===' ') {
-      pointerHandled=false;
-    }
-  });
-  button.addEventListener('pointerdown',event=>{
-    if (event.button!==0) return;
-    pointerHandled=true;
-    event.preventDefault();
-    button.setPointerCapture(event.pointerId);
-    start(action,event.pointerId);
-  });
-  for (const type of ['pointerup','pointercancel','lostpointercapture']) {
-    button.addEventListener(type,event=>{
-      if (repeating===event.pointerId) {
-        stop();
-      }
-    });
-  }
-  button.addEventListener('click',event=>{
-    if (pointerHandled) {
-      pointerHandled=false;
-      return;
-    }
-    if (event.detail===0) {
-      stop();
-      execute(action);
-    }
-  });
 });
 bindFallingGesture(canvas,WIDTH,action=>{
   stop();
