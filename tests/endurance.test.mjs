@@ -19,13 +19,13 @@ function cycle(game) {
   if (game==='mine') {
     cells[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));
   } else if (game==='chain'||game==='lines') {
-    button('[data-action="drop"]').click();
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
   } else {
     cells[0].click();
     if (game==='route') {
       cells[1].click();
     }
-    button('#confirm').click();
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',bubbles:true}));
   }
   const turns=()=>button('#turns').textContent;
   if (turns()!=='1') throw new Error(game+' commit');
