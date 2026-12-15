@@ -1,6 +1,6 @@
 /** @file @brief Falling-block interface and reversible local history. */
 import * as engine from './lines.mjs';
-import {loadSession,restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
+import {loadSession,restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI,bindFallingGesture} from './game-ui.mjs';
 setupGameUI();
@@ -253,7 +253,7 @@ window.addEventListener('blur',stop);
 window.addEventListener('pagehide',stop);
 document.addEventListener('visibilitychange',stop);
 setupHelp(stop);
-restore();byId('seed').value=state.seed;render();save();
+restore();byId('seed').value=formatSeed(state.seed);render();save();
 if (migrated) {
   showGameNotice('LINESのルールが変わりました','旧盤面と履歴は端末内に退避し、同じシードで新しいゲームを開始しました。');
 }

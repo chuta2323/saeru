@@ -36,14 +36,14 @@ for(const page of PAGES) {
   const game={'index.html':'chain','mine.html':'mine','route.html':'route','lines.html':'lines','merge.html':'merge'}[page];
   const markup=gameMarkup(game);
   assert.ok(!markup.info.includes('id="status"'),page+' no routine status area');
-  assert.equal(markup.info.includes('id="preview"'),game!=='mine'&&game!=='lines',page+' meaningful progress only');
+  assert.equal(markup.info.includes('id="preview"'),game==='chain'||game==='route',page+' meaningful progress only');
   assert.ok(markup.notice.includes('id="game-notice"')&&markup.notice.includes('aria-labelledby="notice-title"'),page+' common result modal');
   assert.equal(typeof markup.toolbar,'string',page+' toolbar must be markup, not a browser global');
   assert.ok(markup.toolbar.includes('id="seed"')&&markup.toolbar.includes('id="reset"'),page+' toolbar controls');
-  assert.ok(source.includes('<header></header>')&&source.includes('<div class="top-bar"></div>')&&source.includes('<div class="game-info"></div>')&&source.includes('<div class="session-bar"></div>')&&source.includes('<footer></footer>'),page+' shared placeholders');
+  assert.ok(source.includes('<header></header>')&&source.includes('<div class="top-bar"></div>')&&source.includes('<div class="game-info"></div>')&&source.includes('<footer></footer>'),page+' shared placeholders');
   assert.ok(!source.includes('id="seed"')&&!source.includes('id="undo"')&&!source.includes('id="status"'),page+' no duplicate common markup');
-  let html=source.replace('<header></header>','<header>'+markup.header+'</header>').replace('<div class="top-bar"></div>','<div class="top-bar">'+markup.toolbar+'</div>').replace('<div class="game-info"></div>','<div class="game-info">'+markup.info+'</div>').replace('<div class="session-bar"></div>','<div class="session-bar">'+markup.history+'</div>').replace('<footer></footer>','<footer>'+markup.footer+'</footer>');
-  for (const id of ['rules','controls','score']) {
+  let html=source.replace('<header></header>','<header>'+markup.header+'</header>').replace('<div class="top-bar"></div>','<div class="top-bar">'+markup.toolbar+'</div>').replace('<div class="game-info"></div>','<div class="game-info">'+markup.info+'</div>').replace('<footer></footer>','<footer>'+markup.footer+'</footer>');
+  for (const id of ['rules','controls']) {
     html=html.replace('<div class="help-dialog-header"></div>','<div class="help-dialog-header">'+markup.helpHeaders[id]+'</div>');
   }
   if (page==='index.html') {
@@ -61,8 +61,8 @@ for(const page of PAGES) {
   assert.equal((nav?.match(/<svg\b/g)||[]).length,5);
   assert.deepEqual([...nav.matchAll(/<a\b[^>]*aria-label="([^"]+)"/g)].map(match=>match[1]),['MINES','LINES','CHAIN','ROUTE','MERGE']);
   assert.ok(!html.includes('<details class="help">'),page+' no old help panels');
-  assert.deepEqual([...html.matchAll(/data-help="([^"]+)"/g)].map(match=>match[1]),['rules','controls','score']);
-  for (const [id,label] of [['rules','ルール'],['controls','操作方法'],['score','スコア計算']]) {
+  assert.deepEqual([...html.matchAll(/data-help="([^"]+)"/g)].map(match=>match[1]),['rules','controls']);
+  for (const [id,label] of [['rules','遊び方'],['controls','操作方法']]) {
     assert.ok(html.includes('aria-label="'+label+'" title="'+label+'" aria-haspopup="dialog" aria-controls="help-'+id+'"'),page+' help button: '+id);
     assert.ok(html.includes('<dialog class="help-dialog" id="help-'+id+'" aria-labelledby="help-'+id+'-title">'),page+' dialog: '+id);
     assert.ok(html.includes('<h2 id="help-'+id+'-title">'+label+'</h2>'),page+' dialog label: '+id);
@@ -108,7 +108,7 @@ for(const page of PAGES) {
   }
   assert.ok(html.includes('v'+VERSION+' · '),page+' version');
   assert.ok(!/data-action=|id="confirm"|id="cancel"/.test(source),page+' no dedicated game action buttons');
-  assert.ok(html.indexOf('<div class="game-info">')<html.indexOf('<div class="board-panel">')&&html.indexOf('<div class="board-panel">')<html.indexOf('<aside class="game-controls"'),page+' readouts, board, controls order');
+  assert.ok(html.indexOf('<div class="game-info">')<html.indexOf('<div class="board-panel">')&&!html.includes('class="game-controls"'),page+' readouts, board, controls order');
   if (page==='mine.html') {
     assert.ok(!html.includes('id="mode"'),'No flag mode button');
     assert.ok(html.includes('長押し'),'Touch gesture documentation');
@@ -117,6 +117,8 @@ for(const page of PAGES) {
   assert.ok(toolbar?.includes('class="help-bar"')&&toolbar.includes('class="seed-bar"')&&toolbar.includes('id="seed"')&&toolbar.includes('id="reset"'),page+' shared start toolbar');
   assert.ok(toolbar.indexOf('class="help-bar"')<toolbar.indexOf('class="seed-bar"'),page+' help before seed');
   assert.ok(/<button id="reset"[^>]*><svg\b/.test(toolbar),page+' play icon');
+  assert.ok(toolbar.indexOf('id="reset"')<toolbar.indexOf('id="undo"')&&toolbar.indexOf('id="undo"')<toolbar.indexOf('id="redo"'),page+' shared history order');
+  assert.ok(!html.includes('id="help-score"')&&html.includes(game==='mine'?'記録・得点':'スコア計算'),page+' merged gameplay help');
   assert.ok(assets.includes('./'+page));
 }
 for(const asset of assets) {

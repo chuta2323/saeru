@@ -1,6 +1,6 @@
 /** @file @brief Manual merge selection, board rendering and committed turn history. */
 import * as engine from './merge.mjs';
-import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI,bindBoardGesture,bindDraftCommands} from './game-ui.mjs';
 const HISTORY_LIMIT=100;
@@ -160,7 +160,7 @@ document.addEventListener('keydown',event=>{
   }
 });
 setupHelp();
-restore();byId('seed').value=state.seed;render();save();
+restore();byId('seed').value=formatSeed(state.seed);render();save();
 window.addEventListener('pageshow',event=>{
   if (event.persisted) {
     location.reload();

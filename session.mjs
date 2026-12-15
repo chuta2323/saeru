@@ -12,13 +12,22 @@ export function randomSeed() {
 }
 
 /**
- * @brief Resolve a validated seed input, choosing randomly when empty.
+ * @brief Format an unsigned 32-bit seed for the shared input.
+ * @param [in] seed Numeric seed
+ * @return Eight uppercase hexadecimal digits
+ */
+export function formatSeed(seed) {
+  return seed.toString(16).toUpperCase().padStart(8,'0');
+}
+
+/**
+ * @brief Resolve a validated hexadecimal seed input, choosing randomly when empty.
  * @param [in,out] input Seed input, updated with the chosen value
  * @return Seed
  */
 export function startSeed(input) {
-  const seed=input.value===''?randomSeed():Number(input.value);
-  input.value=String(seed);
+  const seed=input.value===''?randomSeed():Number.parseInt(input.value,16);
+  input.value=formatSeed(seed);
   return seed;
 }
 

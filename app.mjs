@@ -1,6 +1,6 @@
 /** @file @brief Browser interface and reversible session history. */
 import {create,cells,move,rotate,place,validSnapshot,WIDTH,HEIGHT,HIDDEN} from './chain.mjs';
-import {restoreSession,saveSession,randomSeed,startSeed} from './session.mjs';
+import {restoreSession,saveSession,randomSeed,startSeed,formatSeed} from './session.mjs';
 import {setupHelp,helpOpen,showGameNotice} from './help.mjs';
 import {setupGameUI,bindFallingGesture} from './game-ui.mjs';
 setupGameUI();
@@ -305,7 +305,7 @@ function start(action,token) {
   timer=setTimeout(tick,170);
 }
 restore();
-byId('seed').value=state.seed;
+byId('seed').value=formatSeed(state.seed);
 byId('reset').addEventListener('click',()=>{stop();reset();});
 byId('undo').addEventListener('click',()=>{stop();history(true);});
 byId('redo').addEventListener('click',()=>{stop();history(false);});

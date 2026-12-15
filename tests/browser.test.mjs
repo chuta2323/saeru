@@ -75,15 +75,17 @@ async function compactGame(page,name) {
   assert.ok(!(await page.locator('.top-bar').textContent()).includes('[object BarProp]'));
   assert.equal(await page.locator('.top-bar .seed-bar #seed').count(),1);
   assert.equal(await page.locator('.top-bar .seed-bar #reset svg').count(),1);
-  assert.equal(await page.locator('.game-controls #undo,.game-controls #redo').count(),2);
-  assert.equal(await page.locator('.game-controls #seed,.game-controls #reset').count(),0);
-  assert.deepEqual(await page.locator('.game-controls button').evaluateAll(buttons=>buttons.map(button=>button.id)),['undo','redo']);
+  assert.equal(await page.locator('.game-controls').count(),0);
+  assert.deepEqual(await page.locator('.top-bar .seed-bar button').evaluateAll(buttons=>buttons.map(button=>button.id)),['reset','undo','redo']);
+  assert.match(await page.locator('#seed').inputValue(),/^[0-9A-F]{8}$/);
   assert.equal(await page.locator('.game-info .metrics').count(),1);
   assert.equal(await page.locator('#status').count(),0);
   assert.equal(await page.locator('#game-notice').count(),1);
   assert.equal(await page.locator('#game-notice[open]').count(),0);
   assert.equal(await page.locator('.game-progress').count(),name==='MINES'||name==='LINES'?0:1);
-  if (name!=='MINES'&&name!=='LINES') {
+  if (name==='MERGE') {
+    assert.match(await page.locator('#piece').textContent(),/^配置駒 [12]$/);
+  } else if (name!=='MINES'&&name!=='LINES') {
     assert.equal(await page.locator('.game-progress').textContent(),'');
   }
   assert.ok((await page.locator('footer').textContent()).startsWith('v'+VERSION+' · '));
@@ -146,11 +148,10 @@ async function fitsViewport(page) {
       const rect=selector=>document.querySelector(selector).getBoundingClientRect();
       const board=rect('#board,#route-board,#mine-board,#research-board');
       const info=rect('.game-info'),panel=rect('.board-panel'),session=rect('.session-bar');
-      const controls=document.querySelector('.research-piece,.mine-settings');
-      return info.bottom<=panel.top+1&&board.bottom<=session.top+1&&panel.bottom<=session.top+1&&(!controls||!controls.getClientRects().length||session.bottom<=controls.getBoundingClientRect().top+1);
+      return session.bottom<=info.top+1&&info.bottom<=panel.top+1&&board.bottom<=panel.bottom+1;
     });
-    assert.ok(ordered,'Mobile readouts must precede the board and game controls must follow it');
-    if (page.viewportSize().width>=320) {
+    assert.ok(ordered,'Mobile session controls and readouts must precede the board');
+    if (page.viewportSize().width>=360) {
       const toolbar=await page.evaluate(()=>{
         const help=document.querySelector('.help-bar').getBoundingClientRect();
         const seed=document.querySelector('.seed-bar').getBoundingClientRect();
@@ -169,8 +170,8 @@ async function fitsViewport(page) {
 async function helpDialogs(page,touch) {
   const state=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
   const activate=locator=>touch?locator.tap():locator.click();
-  assert.deepEqual(await page.locator('.help-bar button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label'))),['ルール','操作方法','スコア計算']);
-  for (const [index,label] of ['ルール','操作方法','スコア計算'].entries()) {
+  assert.deepEqual(await page.locator('.help-bar button').evaluateAll(buttons=>buttons.map(button=>button.getAttribute('aria-label'))),['遊び方','操作方法']);
+  for (const [index,label] of ['遊び方','操作方法'].entries()) {
     const button=page.getByRole('button',{name:label,exact:true});
     await activate(button);
     const dialog=page.getByRole('dialog',{name:label});
@@ -180,7 +181,7 @@ async function helpDialogs(page,touch) {
     assert.ok(await dialog.locator('ul,ol,table').count()>0,'Structured help content');
     if (touch) {
       assert.ok(['manipulation','pan-x pan-y pinch-zoom'].includes(await dialog.evaluate(element=>getComputedStyle(element).touchAction)),'Help must suppress double-tap zoom and retain native scrolling');
-      assert.ok(await dialog.evaluate(element=>element.scrollHeight<=element.clientHeight+1),'Normal help content must fit');
+      assert.ok(await dialog.evaluate(element=>element.getBoundingClientRect().height<=window.innerHeight),'Help must fit or scroll within the viewport');
     }
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('a');
@@ -286,7 +287,7 @@ async function fallingSwipes(page,context,engine) {
   const flick=Math.max(36,cell*1.5);
   assert.equal(await board.evaluate(el=>getComputedStyle(el).touchAction),'none');
   assert.equal(await surface.evaluate(el=>getComputedStyle(el).touchAction),'none');
-  assert.deepEqual(await page.locator('.game-controls button:visible').evaluateAll(buttons=>buttons.map(button=>button.id)),['undo','redo']);
+  assert.deepEqual(await page.locator('.top-bar .seed-bar button:visible').evaluateAll(buttons=>buttons.map(button=>button.id)),['reset','undo','redo']);
   await swipe(page,context,engine,'.workspace',from,{x:from.x,y:from.y+flick},true);
   assert.deepEqual(await read(),before);
   // Verify live movement, hold repeat, and cancellation using controlled touch timing.
@@ -995,7 +996,7 @@ try {
     assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.lines.placement.archive.v1'))),oldLines);
     await activate(page.getByRole('button',{name:'閉じる'}));
     await metric(page,'turns',0);
-    assert.equal(await page.locator('#seed').inputValue(),'12');
+    assert.equal(await page.locator('#seed').inputValue(),'0000000C');
     await page.getByRole('link',{name:'MINES'}).click();
     await metric(page,'turns',0);
     await page.getByRole('link',{name:'MERGE'}).click();
@@ -1090,21 +1091,25 @@ try {
       await page.goto(URL+file+'?offline=1');
       await page.locator('#undo').waitFor();
       const seed=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.seed);
-      assert.equal(await page.locator('#seed').inputValue(),String(seed));
+      assert.equal(await page.locator('#seed').inputValue(),seed.toString(16).toUpperCase().padStart(8,'0'));
       assert.equal(seed,Number(await page.evaluate(()=>sessionStorage.getItem('test.seed'))));
       await page.reload();
       await page.locator('#undo').waitFor();
-      assert.equal(await page.locator('#seed').inputValue(),String(seed));
-      await page.locator('#seed').fill('12345');
+      assert.equal(await page.locator('#seed').inputValue(),seed.toString(16).toUpperCase().padStart(8,'0'));
+      await page.locator('#seed').fill('3039');
       await page.locator('#reset').click();
-      assert.equal(await page.locator('#seed').inputValue(),'12345');
+      assert.equal(await page.locator('#seed').inputValue(),'00003039');
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.seed),12345);
+      const validSession=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+      await page.locator('#seed').fill('G123');
+      await page.locator('#reset').click();
+      assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),validSession,'Invalid hex seed must not reset the game');
       await page.locator('#seed').fill('');
       await page.locator('#reset').click();
       const fresh=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.seed);
       assert.notEqual(fresh,12345);
       assert.equal(fresh,Number(await page.evaluate(()=>sessionStorage.getItem('test.seed'))));
-      assert.equal(await page.locator('#seed').inputValue(),String(fresh));
+      assert.equal(await page.locator('#seed').inputValue(),fresh.toString(16).toUpperCase().padStart(8,'0'));
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).game),game);
     }
     assert.deepEqual(errors,[]);
