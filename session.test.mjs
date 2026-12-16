@@ -82,14 +82,9 @@ for (const game of ['chain','lines']) {
   assert.deepEqual(restoreSession(game,valid,100,true),{state:draft,...checkpoint});
 }
 
-const retired=JSON.stringify({...old,game:'merge'});
-store.set('saeru.session.v1',retired);
-store.set('saeru.merge.v1','legacy');
+// An unsupported game must not be resumed or interfere with a supported game.
+store.set('saeru.session.v1',JSON.stringify({...old,game:'unsupported'}));
 assert.equal(resumePage(),null);
+assert.equal(loadSession('number'),null);
 saveSession('number',old);
-assert.equal(store.get('saeru.merge.retired.v1'),retired);
-assert.equal(store.get('saeru.merge.v1'),'legacy');
-store.set('saeru.session.v1',JSON.stringify({...old,game:'merge',extra:1}));
-saveSession('pixel',old);
-assert.equal(store.get('saeru.merge.retired.v1'),retired);
-assert.ok(store.get('saeru.merge.retired.v1.1').includes('"extra":1'));
+assert.deepEqual(loadSession('number'),{...old,game:'number'});

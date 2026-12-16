@@ -92,7 +92,7 @@ async function restored(page,expected) {
   assert.deepEqual(await session(page),expected);
 }
 const games=[['chain','index.html'],['route','route.html'],['mine','mine.html']];
-if (baselineVersion==='1.3.9') games.push(['lines','lines.html'],['merge','merge.html']);
+if (baselineVersion==='1.3.9') games.push(['lines','lines.html']);
 for (const engine of [chromium,webkit]) {
   const browser=await engine.launch({headless:true});
   try {
@@ -109,9 +109,6 @@ for (const engine of [chromium,webkit]) {
         } else if (game==='route') {
           await page.locator('.route-cell').nth(0).click();
           await page.locator('.route-cell').nth(1).click();
-          await page.locator('#confirm').click();
-        } else if (game==='merge') {
-          await page.locator('.research-cell').first().click();
           await page.locator('#confirm').click();
         } else {
           await page.locator('.mine-cell').first().click({button:'right'});
@@ -152,21 +149,12 @@ for (const engine of [chromium,webkit]) {
         await probe.close();
         page=await context.newPage();
         await page.goto(URL);
-        if (game!=='chain'&&game!=='merge') {
+        if (game!=='chain') {
           await page.waitForURL(URL+path);
         }
         await controlled(page);
         await page.waitForFunction(version=>document.querySelector('footer')?.textContent.startsWith('v'+version+' · '),VERSION);
         assert.ok((await page.locator('footer').textContent()).startsWith('v'+VERSION+' · '));
-        if (game==='merge') {
-          assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.merge.retired.v1'))),before);
-          assert.equal((await session(page)).game,'chain');
-          const replacement=await session(page);
-          await stop();await page.reload();
-          await restored(page,replacement);
-          assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.merge.retired.v1'))),before);
-          continue;
-        }
         await restored(page,migratedBefore);
         await stop();
         assert.equal(await fetch(URL).then(()=>true,()=>false),false);

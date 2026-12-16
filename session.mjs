@@ -72,20 +72,6 @@ export function restoreSession(game,valid,limit,turnBased=false) {
  * @param [in] session Current state and reversible history
  */
 export function saveSession(game,session) {
-  const raw=localStorage.getItem(STORAGE_KEY);
-  let retired=false;
-  try {
-    retired=JSON.parse(raw)?.game==='merge';
-  } catch {
-    // Explicit reset of an unreadable session follows existing behavior.
-  }
-  if (retired) {
-    let key='saeru.merge.retired.v1',suffix=1;
-    while (localStorage.getItem(key)!==null&&localStorage.getItem(key)!==raw) {
-      key='saeru.merge.retired.v1.'+suffix++;
-    }
-    localStorage.setItem(key,raw);
-  }
   localStorage.setItem(STORAGE_KEY,JSON.stringify({...session,game}));
   for (const key of LEGACY_KEYS) {
     if (localStorage.getItem(key)!==null) {

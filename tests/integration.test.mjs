@@ -155,7 +155,7 @@ for(const icon of manifest.icons) {
     assert.equal(png.readUInt32BE(20),height);
   }
 }
-for(const path of ['block.mjs','block.test.mjs','vendor/matter.mjs','vendor/Matter-LICENSE.txt','merge.html','merge.mjs','merge-ui.mjs','merge.test.mjs']) {
+for(const path of ['block.mjs','block.test.mjs','vendor/matter.mjs','vendor/Matter-LICENSE.txt']) {
   assert.equal(existsSync(resolve(ROOT,path)),false,'Excluded release file: '+path);
   assert.equal(assets.includes('./'+path),false,'Excluded offline asset: '+path);
 }
