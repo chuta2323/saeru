@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#141827">
+<title>&gt; saeru. — 頭が、冴える。</title>
+<link rel="manifest" href="./manifest.webmanifest">
+<link rel="icon" href="./icon.webp" type="image/webp">
+<link rel="apple-touch-icon" href="./icon.webp">
+<link rel="stylesheet" href="./style.css">
+</head>
+<body data-game="number">
+<header></header>
+<main>
+<div class="top-bar"></div>
+<section class="workspace logic-workspace" aria-label="NUMBER">
+<div class="game-info"></div>
+<div class="board-panel"><div class="logic-layout"><div id="research-board" aria-label="NUMBER盤面"></div><div id="number-pad" aria-label="数字入力"></div></div></div>
+</section>
+<dialog class="help-dialog" id="help-rules" aria-labelledby="help-rules-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>9×9の各行・列・3×3区画に1〜9が一度ずつ入るように空欄を埋める。初期数字は変更できない。正しい完成盤面でクリア。問題はシードから生成し、解が一意になることを確認する。</li><li>得点・時間制限なし。変更1回を1手として記録する。</li></ul></div></dialog>
+<dialog class="help-dialog" id="help-controls" aria-labelledby="help-controls-title"><div class="help-dialog-header"></div><div class="help-dialog-body"><ul><li>マスを選び、数字キーまたは数字パッドで入力。×、0、Backspace、Deleteで消去。矢印キーでマス移動。</li><li>Ctrl+Z / Ctrl+YでUndo / Redo。</li></ul></div></dialog>
+</main>
+<footer></footer>
+<script type="module" src="./logic-ui.mjs"></script></body></html>

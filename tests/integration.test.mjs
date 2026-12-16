@@ -5,12 +5,12 @@ import {dirname,relative,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {gameMarkup,VERSION} from '../game-ui.mjs';
 const ROOT=fileURLToPath(new URL('../',import.meta.url));
-const PAGES=['index.html','route.html','mine.html','lines.html','merge.html'];
+const PAGES=['index.html','route.html','mine.html','lines.html','number.html','pixel.html'];
 const read=path=>readFileSync(resolve(ROOT,path),'utf8');
 const worker=read('sw.js');
 assert.match(VERSION,/^\d+\.\d+\.\d+$/);
 assert.ok(worker.includes("CACHE_PREFIX+'"+VERSION+"'"),'Cache version must match the displayed app version');
-assert.ok(read('README.md').includes('v'+VERSION+' は次の5ゲーム'),'README version must match');
+assert.ok(read('README.md').includes('v'+VERSION+' は次の6ゲーム'),'README version must match');
 const assets=worker.match(/const ASSETS=\[([^\]]+)\]/)[1].match(/'[^']+'/g).map(s=>s.slice(1,-1));
 const visited=new Set();
 
@@ -33,7 +33,7 @@ const themeBackground=read('style.css').match(/:root\{[^}]*background:(#[0-9a-f]
 assert.ok(themeBackground,'Root background color');
 for(const page of PAGES) {
   const source=read(page);
-  const game={'index.html':'chain','mine.html':'mine','route.html':'route','lines.html':'lines','merge.html':'merge'}[page];
+  const game={'index.html':'chain','mine.html':'mine','route.html':'route','lines.html':'lines','number.html':'number','pixel.html':'pixel'}[page];
   const markup=gameMarkup(game);
   assert.ok(!markup.info.includes('id="status"'),page+' no routine status area');
   assert.equal(markup.info.includes('id="preview"'),game==='chain'||game==='route',page+' meaningful progress only');
@@ -52,14 +52,14 @@ for(const page of PAGES) {
   assert.ok(html.includes('<title>&gt; saeru.'));
   assert.ok(html.includes('<meta name="theme-color" content="'+themeBackground+'">'),page+' theme color');
   assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
-  const gameNames={'index.html':'CHAIN','route.html':'ROUTE','mine.html':'MINES','lines.html':'LINES','merge.html':'MERGE'};
+  const gameNames={'index.html':'CHAIN','route.html':'ROUTE','mine.html':'MINES','lines.html':'LINES','number.html':'NUMBER','pixel.html':'PIXEL'};
   assert.ok(!/<h1\b/i.test(html),page+' no redundant game heading');
   assert.ok(html.includes('aria-label="'+gameNames[page]+'">'),page+' named game region');
   assert.ok(!html.includes('aria-labelledby="title"'),page+' no stale heading reference');
   const nav=html.match(/<nav\b[^>]*>([\s\S]*?)<\/nav>/)?.[1];
   assert.ok(html.match(/<header>[\s\S]*?<nav class="game-tabs"[\s\S]*?<\/nav><\/header>/),page+' header navigation');
-  assert.equal((nav?.match(/<svg\b/g)||[]).length,5);
-  assert.deepEqual([...nav.matchAll(/<a\b[^>]*aria-label="([^"]+)"/g)].map(match=>match[1]),['MINES','LINES','CHAIN','ROUTE','MERGE']);
+  assert.equal((nav?.match(/<svg\b/g)||[]).length,6);
+  assert.deepEqual([...nav.matchAll(/<a\b[^>]*aria-label="([^"]+)"/g)].map(match=>match[1]),['MINES','NUMBER','LINES','PIXEL','CHAIN','ROUTE']);
   assert.ok(!html.includes('<details class="help">'),page+' no old help panels');
   assert.deepEqual([...html.matchAll(/data-help="([^"]+)"/g)].map(match=>match[1]),['rules','controls']);
   for (const [id,label] of [['rules','遊び方'],['controls','操作方法']]) {
@@ -84,7 +84,8 @@ for(const page of PAGES) {
     }
   }
   const scoreUnits={
-    "merge.html":{"score":"Pt.","turns":"Turn","merges":"Pcs."},
+    "number.html":{"filled":"Cells","remaining":"Blank","turns":"Turn"},
+    "pixel.html":{"filled":"Cells","remaining":"Cross","turns":"Turn"},
     "lines.html":{"score":"Pt.","turns":"Turn","cleared":"Lines"},
     "index.html": {
       "score": "Pt.",
@@ -124,7 +125,7 @@ for(const page of PAGES) {
   }
   assert.ok(/<button id="reset"[^>]*><svg\b/.test(toolbar),page+' play icon');
   assert.ok(toolbar.indexOf('id="reset"')<toolbar.indexOf('id="undo"')&&toolbar.indexOf('id="undo"')<toolbar.indexOf('id="redo"'),page+' shared history order');
-  assert.ok(!html.includes('id="help-score"')&&html.includes(game==='mine'?'記録・得点':'スコア計算'),page+' merged gameplay help');
+  assert.ok(!html.includes('id="help-score"')&&html.includes(game==='mine'?'記録・得点':['number','pixel'].includes(game)?'得点・時間制限なし':'スコア計算'),page+' merged gameplay help');
   assert.ok(assets.includes('./'+page));
 }
 for(const asset of assets) {
@@ -160,7 +161,7 @@ for(const path of ['block.mjs','block.test.mjs','vendor/matter.mjs','vendor/Matt
 }
 assert.ok(read('chain.html').includes('url=./index.html'));
 assert.ok(assets.includes('./game-ui.mjs'));
-for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs','lines-ui.mjs','merge-ui.mjs']) {
+for (const path of ['app.mjs','mine-ui.mjs','route-ui.mjs','lines-ui.mjs','logic-ui.mjs']) {
   const source=read(path);
   assert.ok(source.includes('setupGameUI();'),path+' mounts shared UI');
   assert.match(source,/import\s*\{[^}]*\bsetupPageLifecycle\b[^}]*\}\s*from\s*['"]\.\/game-ui\.mjs['"]/,path+' imports shared lifecycle');

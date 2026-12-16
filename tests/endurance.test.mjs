@@ -1,4 +1,4 @@
-/** @file @brief Exercise all five offline games and sample retained browser resources. */
+/** @file @brief Exercise all six offline games and sample retained browser resources. */
 import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
@@ -6,7 +6,7 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {chromium} from 'playwright';
 
 const ORIGIN='http://127.0.0.1:8767/';
-const GAMES=['mine','lines','chain','route','merge'];
+const GAMES=['mine','lines','chain','route','number','pixel'];
 const SAMPLE_MS=60000;
 
 /**
@@ -20,6 +20,11 @@ function cycle(game) {
     cells[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));
   } else if (game==='chain'||game==='lines') {
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+  } else if (game==='number') {
+    document.querySelector('.research-cell:not(.given)').click();
+    document.querySelector('#number-pad button').click();
+  } else if (game==='pixel') {
+    cells[0].click();
   } else {
     cells[0].click();
     if (game==='route') {

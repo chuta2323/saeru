@@ -25,7 +25,7 @@ saveSession('mine',old);
 assert.equal(resumePage(),'mine.html');
 assert.equal(loadSession('route'),null);
 assert.equal(store.size,1);
-for (const [game,page] of [['lines','lines.html'],['merge','merge.html']]) {
+for (const [game,page] of [['lines','lines.html'],['number','number.html'],['pixel','pixel.html']]) {
   saveSession(game,old);
   assert.equal(resumePage(),page);
   assert.deepEqual(loadSession(game),{...old,game});
@@ -81,3 +81,10 @@ for (const game of ['chain','lines']) {
   saveSession(game,{state:draft,past:[first],future:[third],turnStart:second});
   assert.deepEqual(restoreSession(game,valid,100,true),{state:draft,...checkpoint});
 }
+
+// An unsupported game must not be resumed or interfere with a supported game.
+store.set('saeru.session.v1',JSON.stringify({...old,game:'unsupported'}));
+assert.equal(resumePage(),null);
+assert.equal(loadSession('number'),null);
+saveSession('number',old);
+assert.deepEqual(loadSession('number'),{...old,game:'number'});

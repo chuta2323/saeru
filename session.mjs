@@ -1,7 +1,7 @@
 /** @file @brief Single local resume slot shared by all games. */
 const STORAGE_KEY='saeru.session.v1';
-const GAME_PAGES={chain:'index.html',route:'route.html',mine:'mine.html',lines:'lines.html',merge:'merge.html'};
-const LEGACY_KEYS=['saeru.chain.v1','saeru.route.v1','saeru.mine.v1','saeru.block.v1','saeru.merge.v1'];
+const GAME_PAGES={chain:'index.html',route:'route.html',mine:'mine.html',lines:'lines.html',number:'number.html',pixel:'pixel.html'};
+const LEGACY_KEYS=['saeru.chain.v1','saeru.route.v1','saeru.mine.v1','saeru.block.v1'];
 
 /**
  * @brief Choose an unsigned 32-bit seed for a fresh game.

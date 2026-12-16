@@ -92,7 +92,7 @@ async function restored(page,expected) {
   assert.deepEqual(await session(page),expected);
 }
 const games=[['chain','index.html'],['route','route.html'],['mine','mine.html']];
-if (baselineVersion==='1.3.9') games.push(['lines','lines.html'],['merge','merge.html']);
+if (baselineVersion==='1.3.9') games.push(['lines','lines.html']);
 for (const engine of [chromium,webkit]) {
   const browser=await engine.launch({headless:true});
   try {
@@ -109,9 +109,6 @@ for (const engine of [chromium,webkit]) {
         } else if (game==='route') {
           await page.locator('.route-cell').nth(0).click();
           await page.locator('.route-cell').nth(1).click();
-          await page.locator('#confirm').click();
-        } else if (game==='merge') {
-          await page.locator('.research-cell').first().click();
           await page.locator('#confirm').click();
         } else {
           await page.locator('.mine-cell').first().click({button:'right'});
