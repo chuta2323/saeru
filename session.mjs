@@ -1,7 +1,7 @@
 /** @file @brief Single local resume slot shared by all games. */
 const STORAGE_KEY='saeru.session.v1';
-const GAME_PAGES={chain:'index.html',route:'route.html',mine:'mine.html',lines:'lines.html',merge:'merge.html'};
-const LEGACY_KEYS=['saeru.chain.v1','saeru.route.v1','saeru.mine.v1','saeru.block.v1','saeru.merge.v1'];
+const GAME_PAGES={chain:'index.html',route:'route.html',mine:'mine.html',lines:'lines.html',number:'number.html',pixel:'pixel.html'};
+const LEGACY_KEYS=['saeru.chain.v1','saeru.route.v1','saeru.mine.v1','saeru.block.v1'];
 
 /**
  * @brief Choose an unsigned 32-bit seed for a fresh game.
@@ -72,6 +72,20 @@ export function restoreSession(game,valid,limit,turnBased=false) {
  * @param [in] session Current state and reversible history
  */
 export function saveSession(game,session) {
+  const raw=localStorage.getItem(STORAGE_KEY);
+  let retired=false;
+  try {
+    retired=JSON.parse(raw)?.game==='merge';
+  } catch {
+    // Explicit reset of an unreadable session follows existing behavior.
+  }
+  if (retired) {
+    let key='saeru.merge.retired.v1',suffix=1;
+    while (localStorage.getItem(key)!==null&&localStorage.getItem(key)!==raw) {
+      key='saeru.merge.retired.v1.'+suffix++;
+    }
+    localStorage.setItem(key,raw);
+  }
   localStorage.setItem(STORAGE_KEY,JSON.stringify({...session,game}));
   for (const key of LEGACY_KEYS) {
     if (localStorage.getItem(key)!==null) {

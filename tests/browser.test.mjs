@@ -119,10 +119,8 @@ async function compactGame(page,name) {
   assert.equal(await page.locator('#status').count(),0);
   assert.equal(await page.locator('#game-notice').count(),1);
   assert.equal(await page.locator('#game-notice[open]').count(),0);
-  assert.equal(await page.locator('.game-progress').count(),name==='MINES'||name==='LINES'?0:1);
-  if (name==='MERGE') {
-    assert.match(await page.locator('#piece').textContent(),/^配置駒 [12]$/);
-  } else if (name!=='MINES'&&name!=='LINES') {
+  assert.equal(await page.locator('.game-progress').count(),['CHAIN','ROUTE'].includes(name)?1:0);
+  if (['CHAIN','ROUTE'].includes(name)) {
     assert.equal(await page.locator('.game-progress').textContent(),'');
   }
   assert.ok((await page.locator('footer').textContent()).startsWith('v'+VERSION+' · '));
@@ -586,7 +584,7 @@ try {
     assert.equal(await page.evaluate(()=>window.finishUpdateObservation()),0,'CHAIN rotation must not rewrite committed metrics');
     await page.keyboard.press('d');
     assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.active.r),0);
-    assert.deepEqual(await page.locator('header .game-tabs a').evaluateAll(links=>links.map(link=>link.getAttribute('aria-label'))),['MINES','LINES','CHAIN','ROUTE','MERGE']);
+    assert.deepEqual(await page.locator('header .game-tabs a').evaluateAll(links=>links.map(link=>link.getAttribute('aria-label'))),['MINES','NUMBER','LINES','PIXEL','CHAIN','ROUTE']);
     await compactGame(page,'CHAIN');
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) {
@@ -1041,59 +1039,41 @@ try {
     assert.equal(await page.locator('#seed').inputValue(),'0000000C');
     await page.getByRole('link',{name:'MINES'}).click();
     await metric(page,'turns',0);
-    await page.getByRole('link',{name:'MERGE'}).click();
-    await compactGame(page,'MERGE');
-    await helpDialogs(page,viewport.width<600);
-    if (viewport.width<600) {
-      await mobileSizes(page);
-      await sharedZoomPolicy(page,'.research-cell');
+    for (const name of ['NUMBER','PIXEL']) {
+      await page.getByRole('link',{name}).click();
+      await compactGame(page,name);
+      await helpDialogs(page,viewport.width<600);
+      if (viewport.width<600) {
+        await mobileSizes(page);
+        await sharedZoomPolicy(page,'.research-cell');
+      }
+      const initial=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+      const cell=page.locator(name==='NUMBER'?'.research-cell:not(.given)':'.research-cell').first();
+      await activate(cell);
+      if (name==='NUMBER') {
+        assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initial);
+        await activate(page.locator('#number-pad button').first());
+      }
+      await metric(page,'turns',1);
+      const committed=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+      await page.goto(URL);
+      await page.waitForURL(URL+name.toLowerCase()+'.html');
+      await metric(page,'turns',1);
+      assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),committed);
+      await activate(page.locator('#undo'));
+      await metric(page,'turns',0);
+      await activate(page.locator('#redo'));
+      await metric(page,'turns',1);
+      if (name==='PIXEL') {
+        if (viewport.width<600) {
+          await confirmHold(page,context,engine,cell,true);
+        } else {
+          await cell.click({button:'right'});
+        }
+        await metric(page,'turns',2);
+        assert.equal(await cell.textContent(),'×');
+      }
     }
-    const initialMerge=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
-    await observeUpdates(page,'#research-board','.research-cell');
-    await activate(page.locator('.research-cell').first());
-    assert.equal(await page.evaluate(()=>window.finishUpdateObservation()),1,'MERGE selection updates only the selected cell');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialMerge);
-    await activate(page.locator('.metrics'));
-    assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),null);
-    await activate(page.locator('.research-cell').first());
-    await confirmHold(page,context,engine,page.locator('.research-cell').first(),viewport.width<600);
-    await metric(page,'turns',1);
-    await page.evaluate(async()=>{
-      const {create}=await import('./merge.mjs');
-      const state=create(42);
-      state.board[0]=state.board[1]=1;state.board[2]=2;
-      localStorage.setItem('saeru.session.v1',JSON.stringify({game:'merge',state,past:[],future:[]}));
-    });
-    await page.reload();
-    const cells=page.locator('.research-cell');
-    if (viewport.width<600) {
-      const before=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
-      await swipe(page,context,engine,'#research-board',await center(cells.nth(0)),await center(cells.nth(1)));
-      assert.equal(await cells.nth(1).getAttribute('aria-pressed'),'true');
-      assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),'');
-      assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),before);
-      await activate(page.locator('.metrics'));
-    }
-    await activate(cells.nth(0));
-    await activate(cells.nth(2));
-    assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),null);
-    await activate(page.locator('.metrics'));
-    await activate(cells.nth(0));
-    await activate(cells.nth(1));
-    await confirmHold(page,context,engine,cells.nth(1),viewport.width<600);
-    await metric(page,'turns',1);
-    await metric(page,'merges',1);
-    assert.deepEqual(await cells.allTextContents().then(values=>values.slice(0,3)),['','2','2']);
-    const merged=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
-    await page.goto(URL);
-    await page.waitForURL(URL+'merge.html');
-    await metric(page,'turns',1);
-    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),merged);
-    await activate(page.locator('#undo'));
-    await metric(page,'turns',0);
-    assert.deepEqual(await cells.allTextContents().then(values=>values.slice(0,3)),['1','1','2']);
-    await activate(page.locator('#redo'));
-    await metric(page,'turns',1);
     await page.getByRole('link',{name:'MINES'}).click();
     await metric(page,'turns',0);
     console.log('Online input and single resume slot passed: '+engine.name()+' '+viewport.width+'px');
@@ -1113,7 +1093,7 @@ try {
     await page.goto(URL);
     await page.waitForURL(URL+'mine.html');
     await metric(page,'turns',0);
-    for(const [file,title] of [['index.html','CHAIN'],['route.html','ROUTE'],['mine.html','MINES'],['lines.html','LINES'],['merge.html','MERGE']]) {
+    for(const [file,title] of [['index.html','CHAIN'],['route.html','ROUTE'],['mine.html','MINES'],['lines.html','LINES'],['number.html','NUMBER'],['pixel.html','PIXEL']]) {
       await page.goto(URL+file+'?offline=1');
       await page.locator('#undo').waitFor();
       await compactGame(page,title);
@@ -1131,7 +1111,7 @@ try {
         return array;
       }});
     });
-    for(const [file,game] of [['index.html','chain'],['route.html','route'],['mine.html','mine'],['lines.html','lines'],['merge.html','merge']]) {
+    for(const [file,game] of [['index.html','chain'],['route.html','route'],['mine.html','mine'],['lines.html','lines'],['number.html','number'],['pixel.html','pixel']]) {
       await page.goto(URL+file+'?offline=1');
       await page.locator('#undo').waitFor();
       const seed=await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).state.seed);
@@ -1157,7 +1137,7 @@ try {
       assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')).game),game);
     }
     assert.deepEqual(errors,[]);
-    for (const file of ['chain.html','mine.html','merge.html','route.html','lines.html']) {
+    for (const file of ['chain.html','mine.html','number.html','pixel.html','route.html','lines.html']) {
       await page.evaluate(()=>localStorage.setItem('saeru.session.v1','{broken'));
       await page.goto(URL+file);
       await page.waitForFunction(()=>document.querySelector('#storage')?.textContent.includes('開始'));

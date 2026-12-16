@@ -152,12 +152,21 @@ for (const engine of [chromium,webkit]) {
         await probe.close();
         page=await context.newPage();
         await page.goto(URL);
-        if (game!=='chain') {
+        if (game!=='chain'&&game!=='merge') {
           await page.waitForURL(URL+path);
         }
         await controlled(page);
         await page.waitForFunction(version=>document.querySelector('footer')?.textContent.startsWith('v'+version+' · '),VERSION);
         assert.ok((await page.locator('footer').textContent()).startsWith('v'+VERSION+' · '));
+        if (game==='merge') {
+          assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.merge.retired.v1'))),before);
+          assert.equal((await session(page)).game,'chain');
+          const replacement=await session(page);
+          await stop();await page.reload();
+          await restored(page,replacement);
+          assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.merge.retired.v1'))),before);
+          continue;
+        }
         await restored(page,migratedBefore);
         await stop();
         assert.equal(await fetch(URL).then(()=>true,()=>false),false);
