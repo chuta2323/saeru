@@ -5,6 +5,7 @@ import {once} from 'node:events';
 import {chromium,webkit} from 'playwright';
 import {placementHistory} from '../session.mjs';
 import {validSnapshot} from '../chain.mjs';
+import {create as createMerge} from '../merge.mjs';
 import {VERSION} from '../game-ui.mjs';
 
 const BASELINE=process.env.SAERU_BASELINE_DIR;
@@ -122,7 +123,7 @@ for (const engine of [chromium,webkit]) {
         await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key))?.future.length===1,KEY);
         const before=await session(page);
         const migrate=s=>{if(game!=='chain'||baselineVersion!=='1.0.0') return s; const {turnStart,past,future}=placementHistory(s,validSnapshot);return {state:s.state,past,future,turnStart,game:s.game};};
-        const migratedBefore=migrate(before),migratedCommitted=migrate(committed);
+        const migratedBefore=game==='merge'?{state:createMerge(before.state.seed),past:[],future:[],game}:migrate(before),migratedCommitted=migrate(committed);
         assert.equal(before.game,game);
         await stop();await start(process.cwd());
         await page.evaluate(async()=>{
@@ -163,10 +164,20 @@ for (const engine of [chromium,webkit]) {
         assert.equal(await fetch(URL).then(()=>true,()=>false),false);
         await page.reload();
         await restored(page,migratedBefore);
-        await page.locator('#redo').click();
-        await restored(page,migratedCommitted);
-        await page.locator('#undo').click();
-        await restored(page,migratedBefore);
+        if (game==='merge') {
+          assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.merge.grid.archive.v1'))),before);
+          await page.keyboard.press('k');
+          await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key))?.state.turns===1,KEY);
+          const physical=await session(page);
+          await page.locator('#undo').click();
+          await page.locator('#redo').click();
+          await restored(page,physical);
+        } else {
+          await page.locator('#redo').click();
+          await restored(page,migratedCommitted);
+          await page.locator('#undo').click();
+          await restored(page,migratedBefore);
+        }
         console.log('v'+baselineVersion+' upgrade and offline history passed: '+engine.name()+' '+game);
       } finally {
         await context.close();await stop();

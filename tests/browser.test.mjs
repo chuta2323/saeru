@@ -121,7 +121,7 @@ async function compactGame(page,name) {
   assert.equal(await page.locator('#game-notice[open]').count(),0);
   assert.equal(await page.locator('.game-progress').count(),name==='MINES'||name==='LINES'?0:1);
   if (name==='MERGE') {
-    assert.match(await page.locator('#piece').textContent(),/^配置駒 [12]$/);
+    assert.match(await page.locator('#piece').textContent(),/^次の駒 [12]$/);
   } else if (name!=='MINES'&&name!=='LINES') {
     assert.equal(await page.locator('.game-progress').textContent(),'');
   }
@@ -1046,54 +1046,65 @@ try {
     await helpDialogs(page,viewport.width<600);
     if (viewport.width<600) {
       await mobileSizes(page);
-      await sharedZoomPolicy(page,'.research-cell');
+      await sharedZoomPolicy(page,'#research-board');
     }
-    const initialMerge=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
-    await observeUpdates(page,'#research-board','.research-cell');
-    await activate(page.locator('.research-cell').first());
-    assert.equal(await page.evaluate(()=>window.finishUpdateObservation()),1,'MERGE selection updates only the selected cell');
-    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),initialMerge);
-    await activate(page.locator('.metrics'));
-    assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),null);
-    await activate(page.locator('.research-cell').first());
-    await confirmHold(page,context,engine,page.locator('.research-cell').first(),viewport.width<600);
+    const readMerge=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.session.v1')));
+    const initialMerge=await readMerge(),field=page.locator('#research-board');
+    await activate(field);
+    assert.deepEqual(await readMerge(),initialMerge,'Aiming does not commit');
+    await confirmHold(page,context,engine,field,viewport.width<600);
     await metric(page,'turns',1);
+    const firstDrop=await readMerge();
+    assert.equal(firstDrop.state.bodies.length,1);
+    assert.deepEqual(firstDrop.past,[initialMerge.state]);
+    await activate(page.locator('#undo'));
+    await metric(page,'turns',0);
+    await activate(field);
+    assert.deepEqual((await readMerge()).future,[firstDrop.state],'Aiming retains redo');
+    await activate(page.locator('#redo'));
+    await metric(page,'turns',1);
+    assert.deepEqual(await readMerge(),firstDrop);
+    if (viewport.width<600) {
+      const point=await center(field);
+      await swipe(page,context,engine,'#research-board',point,{x:point.x+30,y:point.y});
+      assert.deepEqual(await readMerge(),firstDrop,'Horizontal drag does not drop');
+      await swipe(page,context,engine,'#research-board',point,{x:point.x,y:point.y+40},true);
+      assert.deepEqual(await readMerge(),firstDrop,'Cancelled swipe does not drop');
+      await swipe(page,context,engine,'#research-board',point,{x:point.x,y:point.y+40});
+      await metric(page,'turns',2);
+    }
+    const legacyState={seed:42,rng:42,piece:1,score:20,turns:2,merges:1,board:Array(25).fill(0)};
+    legacyState.board[0]=2;
+    const legacyMerge={game:'merge',state:legacyState,past:[{...legacyState,turns:1}],future:[]};
+    await page.evaluate(saved=>localStorage.setItem('saeru.session.v1',JSON.stringify(saved)),legacyMerge);
+    await page.reload();
+    await metric(page,'turns',0);
+    assert.equal(await page.locator('#seed').inputValue(),'0000002A');
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem('saeru.merge.grid.archive.v1'))),legacyMerge);
+    assert.deepEqual((await readMerge()).state.bodies,[]);
     await page.evaluate(async()=>{
-      const {create}=await import('./merge.mjs');
+      const {create,RADII,HEIGHT}=await import('./merge.mjs');
       const state=create(42);
-      state.board[0]=state.board[1]=1;state.board[2]=2;
+      state.bodies=[{level:state.piece,x:180,y:HEIGHT-RADII[state.piece]}];
       localStorage.setItem('saeru.session.v1',JSON.stringify({game:'merge',state,past:[],future:[]}));
     });
     await page.reload();
-    const cells=page.locator('.research-cell');
-    if (viewport.width<600) {
-      const before=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
-      await swipe(page,context,engine,'#research-board',await center(cells.nth(0)),await center(cells.nth(1)));
-      assert.equal(await cells.nth(1).getAttribute('aria-pressed'),'true');
-      assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),'');
-      assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),before);
-      await activate(page.locator('.metrics'));
-    }
-    await activate(cells.nth(0));
-    await activate(cells.nth(2));
-    assert.equal(await page.locator('#research-board').getAttribute('data-confirmable'),null);
-    await activate(page.locator('.metrics'));
-    await activate(cells.nth(0));
-    await activate(cells.nth(1));
-    await confirmHold(page,context,engine,cells.nth(1),viewport.width<600);
+    await metric(page,'turns',0);
+    await page.keyboard.press('k');
     await metric(page,'turns',1);
     await metric(page,'merges',1);
-    assert.deepEqual(await cells.allTextContents().then(values=>values.slice(0,3)),['','2','2']);
-    const merged=await page.evaluate(()=>localStorage.getItem('saeru.session.v1'));
+    const merged=await readMerge();
+    assert.equal(merged.state.bodies.length,1);
     await page.goto(URL);
     await page.waitForURL(URL+'merge.html');
     await metric(page,'turns',1);
-    assert.equal(await page.evaluate(()=>localStorage.getItem('saeru.session.v1')),merged);
+    assert.deepEqual(await readMerge(),merged);
     await activate(page.locator('#undo'));
     await metric(page,'turns',0);
-    assert.deepEqual(await cells.allTextContents().then(values=>values.slice(0,3)),['1','1','2']);
+    assert.deepEqual((await readMerge()).state,merged.past[0]);
     await activate(page.locator('#redo'));
     await metric(page,'turns',1);
+    assert.deepEqual(await readMerge(),merged);
     await page.getByRole('link',{name:'MINES'}).click();
     await metric(page,'turns',0);
     console.log('Online input and single resume slot passed: '+engine.name()+' '+viewport.width+'px');

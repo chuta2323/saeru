@@ -20,6 +20,8 @@ function cycle(game) {
     cells[0].dispatchEvent(new MouseEvent('contextmenu',{bubbles:true}));
   } else if (game==='chain'||game==='lines') {
     document.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp',bubbles:true}));
+  } else if (game==='merge') {
+    document.dispatchEvent(new KeyboardEvent('keydown',{key:'k',bubbles:true}));
   } else {
     cells[0].click();
     if (game==='route') {
@@ -41,7 +43,7 @@ try {
   browser=await chromium.launch();
   const clients=[],errors=[];
   for (const game of GAMES) {
-    const context=await browser.newContext();
+    const context=await browser.newContext({reducedMotion:'reduce'});
     const page=await context.newPage();
     page.on('pageerror',error=>errors.push(error.message));
     await page.goto(ORIGIN+(game==='chain'?'index':game)+'.html');
