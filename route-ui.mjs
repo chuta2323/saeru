@@ -7,7 +7,6 @@ setupGameUI();
 const GAME='route';
 const HISTORY_LIMIT=100;
 const PATH_LIMIT=2048;
-const COLORS=['','#e7aa65','#72c4b1','#a9a2eb','#e7a3c2','#8bb8e8','#d7da8a'];
 const byId=id=>document.getElementById(id);
 const grid=byId('route-board');
 let state=create(randomSeed()),past=[],future=[];
@@ -49,7 +48,7 @@ function render() {
     const button=buttons[i],token=String(board[i]);
     if (button.textContent!==token) {
       button.textContent=token;
-      button.style.setProperty('--token-color',COLORS[board[i]]);
+      button.dataset.token=token;
       button.setAttribute('aria-label',(Math.floor(i/WIDTH)+1)+'行 '+(i%WIDTH+1)+'列、種類 '+token);
     }
     const className='route-cell'+(i===cursor?' cursor':'')+(i===carried?' carried':'');
