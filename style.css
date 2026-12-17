@@ -4,7 +4,18 @@ nav a{color:#b2bdd6;text-decoration:none;padding:8px 0}nav a:hover,nav a:focus-v
 
 nav{flex-wrap:wrap}
 #route-board{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));width:100%;max-width:360px;touch-action:none;user-select:none;background:#1b2033;border:1px solid var(--line)}
-.route-cell{aspect-ratio:1;min-height:0;padding:0;border:2px solid #1b2033;border-radius:50%;background:var(--token-color);color:#141827;font-weight:750;font-size:clamp(14px,4vw,22px);touch-action:none}
+.route-cell{aspect-ratio:1;min-height:0;padding:0;border:2px solid #1b2033;border-radius:50%;color:#141827;font-weight:750;font-size:clamp(14px,4vw,22px);touch-action:none}
+.route-cell[data-token="1"],.help-drop[data-token="1"]{--token-color:#f28679}
+.route-cell[data-token="2"],.help-drop[data-token="2"]{--token-color:#79caff}
+.route-cell[data-token="3"],.help-drop[data-token="3"]{--token-color:#87df94}
+.route-cell[data-token="4"],.help-drop[data-token="4"]{--token-color:#f6d174}
+.route-cell[data-token="5"],.help-drop[data-token="5"]{--token-color:#b7a0fa}
+.route-cell[data-token="6"],.help-drop[data-token="6"]{--token-color:#f7a7cf}
+.route-cell,.help-grid .help-drop{
+  background:radial-gradient(ellipse at 33% 23%,#fff9,transparent 38%),linear-gradient(155deg,transparent 52%,#16274238 53%,#10182865),var(--token-color);
+  box-shadow:inset 0 1px 2px #fff8,inset 0 -2px 3px #10182860;
+  text-shadow:0 1px #fff7;
+}
 .route-cell.cursor{outline:2px dashed #141827;outline-offset:-6px}
 .route-cell.carried{outline:3px solid #fff;outline-offset:-5px}
 .route-cell:focus-visible{outline:3px solid #141827;outline-offset:-5px}
@@ -61,12 +72,9 @@ aside{gap:8px}.metrics{gap:6px}.metrics div{padding:6px 8px}
 .help-grid .help-block{color:#8bb8e8;background:#435071}
 .help-grid .help-fill{background:#aebcff}
 .help-grid .help-cross{color:#a3abc1}
-.help-grid .help-red,.help-grid .help-green,.help-grid .help-route-one,.help-grid .help-route-two,.help-grid .help-route-three{border-radius:50%;color:#141827}
+.help-grid .help-red,.help-grid .help-green,.help-grid .help-drop{border-radius:50%;color:#141827}
 .help-grid .help-red{background:#f06b6b}
 .help-grid .help-green{background:#65c96b}
-.help-grid .help-route-one{background:#e7aa65}
-.help-grid .help-route-two{background:#72c4b1}
-.help-grid .help-route-three{background:#a9a2eb}
 .help-figure figcaption{font-size:.85em;max-width:17em;text-align:center}
 .help-arrow{font-size:1.3em;color:var(--accent)}
 .help-dialog kbd{display:inline-block;font:inherit;font-weight:650;line-height:1.25;white-space:nowrap;vertical-align:baseline;padding:2px 5px;margin:1px;border:1px solid #7282a8;border-bottom-width:2px;border-radius:4px;background:#141827}

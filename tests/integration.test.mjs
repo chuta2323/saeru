@@ -65,7 +65,8 @@ for(const page of PAGES) {
   for (const [id,label] of [['rules','遊び方'],['controls','操作方法']]) {
     assert.ok(html.includes('aria-label="'+label+'" title="'+label+'" aria-haspopup="dialog" aria-controls="help-'+id+'"'),page+' help button: '+id);
     assert.ok(html.includes('<dialog class="help-dialog" id="help-'+id+'" aria-labelledby="help-'+id+'-title">'),page+' dialog: '+id);
-    assert.ok(html.includes('<h2 id="help-'+id+'-title">'+label+'</h2>'),page+' dialog label: '+id);
+    const dialogLabel=id==='rules'?gameNames[page]+'の'+label:label;
+    assert.ok(html.includes('<h2 id="help-'+id+'-title">'+dialogLabel+'</h2>'),page+' dialog label: '+id);
     const dialog=html.split('id="help-'+id+'"')[1].split('</dialog>')[0];
     assert.ok(/<(ul|ol|table)\b/.test(dialog),page+' structured dialog: '+id);
     if (id==='rules') {

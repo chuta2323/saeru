@@ -210,7 +210,8 @@ async function helpDialogs(page,touch) {
   for (const [index,label] of ['遊び方','操作方法'].entries()) {
     const button=page.getByRole('button',{name:label,exact:true});
     await activate(button);
-    const dialog=page.getByRole('dialog',{name:label});
+    const game=await page.locator('.game-tabs [aria-current="page"]').getAttribute('aria-label');
+    const dialog=page.getByRole('dialog',{name:index===0?game+'の'+label:label,exact:true});
     await dialog.waitFor({state:'visible'});
     assert.equal(await page.locator('dialog[open]').count(),1);
     assert.ok(await dialog.evaluate(element=>element.matches(':modal')));
