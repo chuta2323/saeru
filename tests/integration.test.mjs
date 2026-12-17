@@ -68,6 +68,12 @@ for(const page of PAGES) {
     assert.ok(html.includes('<h2 id="help-'+id+'-title">'+label+'</h2>'),page+' dialog label: '+id);
     const dialog=html.split('id="help-'+id+'"')[1].split('</dialog>')[0];
     assert.ok(/<(ul|ol|table)\b/.test(dialog),page+' structured dialog: '+id);
+    if (id==='rules') {
+      assert.ok(dialog.includes('class="help-goal"')&&dialog.includes('class="help-grid"')&&dialog.includes('<figcaption>'),page+' visual rule example');
+    } else {
+      assert.ok(dialog.includes('<h3>スマートフォン（タッチ操作）</h3>')&&dialog.includes('<h3>PC</h3>')&&dialog.includes('<kbd>'),page+' separate device controls');
+      assert.ok((dialog.match(/class="help-table"/g)||[]).length>=2,page+' separate control tables');
+    }
   }
   assert.ok(nav?.includes('aria-label="'+gameNames[page]+'" title="'+gameNames[page]+'" aria-current="page"'));
   for (const name of Object.values(gameNames)) {
