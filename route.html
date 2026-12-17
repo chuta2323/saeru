@@ -23,11 +23,23 @@
 
 <dialog class="help-dialog" id="help-rules" aria-labelledby="help-rules-title">
 <div class="help-dialog-header"></div>
-<div class="help-dialog-body"><h3>基本の流れ</h3><ol><li>ドロップを選び、上下左右・斜めの隣接マスと交換する。</li><li>経路を作り、確定する（指を離しても未確定）。</li><li>同種が縦横3個以上並ぶと消える。</li><li>落下・補充で新たな一致が生まれれば続けて消える。</li></ol><h3>その他のルール</h3><ul><li>時間制限なし。</li><li>未確定の経路は延長・取消可能。</li></ul><h3>スコア計算</h3><p><strong>各消去段階の得点 = 消去数 × 10 ＋ コンボ数 × 50</strong></p><ul><li>同種の消去対象が上下左右でつながったグループを1コンボとする。</li><li>落下・補充後に発生した消去も含め、全段階の得点を合算。</li></ul><h3>記録</h3><ul><li>Pt.：累計得点</li><li>Turn：確定した経路数</li><li>Combo：1ターンの最大コンボ数（落下後も含む）</li></ul><h3>直前の内訳</h3><p id="steps" class="muted" aria-live="polite"></p></div>
+<div class="help-dialog-body">
+<p class="help-goal"><strong>目的：</strong>1個のドロップを動かし、同じ種類を縦・横に3個以上並べてコンボを作る。</p><h3>経路を作って確定</h3><div class="help-examples"><figure class="help-figure"><div class="help-example-label">交換前</div><div class="help-grid" style="--cols:3" aria-hidden="true"><span class="help-route-one">1</span><span class="help-route-two">2</span><span class="help-route-one">1</span><span class="help-route-three">3</span><span class="help-route-one">1</span><span class="help-route-three">3</span></div><figcaption>上下の1と2を交換する。</figcaption></figure><span class="help-arrow" aria-hidden="true">→</span><figure class="help-figure"><div class="help-example-label">交換後</div><div class="help-grid" style="--cols:3" aria-hidden="true"><span class="help-route-one">1</span><span class="help-route-one">1</span><span class="help-route-one">1</span><span class="help-route-three">3</span><span class="help-route-two">2</span><span class="help-route-three">3</span></div><figcaption>横に1が3個並ぶ。確定すると消去。</figcaption></figure></div><ul><li>上下左右・斜めの隣接マスと順次交換する。</li><li>指やマウスを離しても未確定。コンボ候補数を見ながら経路を延長・取消できる。</li><li>確定すると縦横3個以上の一致が消える。落下・補充で新たな一致が生まれれば続けて消える。</li><li>時間制限なし。</li></ul><h3>スコア計算</h3><p><strong>各消去段階の得点 = 消去数 × 10 ＋ コンボ数 × 50</strong></p><ul><li>同種の消去対象が上下左右でつながったグループを1コンボとする。</li><li>落下・補充後に発生した消去も含め、全段階の得点を合算。</li></ul><h3>記録</h3><ul><li>Pt.：累計得点</li><li>Turn：確定した経路数</li><li>Combo：1ターンの最大コンボ数（落下後も含む）</li></ul><h3>直前の内訳</h3><p id="steps" class="muted" aria-live="polite"></p>
+</div>
 </dialog>
 <dialog class="help-dialog" id="help-controls" aria-labelledby="help-controls-title">
 <div class="help-dialog-header"></div>
-<div class="help-dialog-body"><h3>スマートフォン／PC（マウス）</h3><ul><li>ドラッグまたは隣接マスのタップ／クリックで交換。</li><li>選択済みの経路の終点を約0.5秒長押しして離すと確定。</li><li>盤面外のゲーム情報・余白をタップ／クリックで取消。</li></ul><h3>PC（キーボード操作）</h3><table class="help-table"><thead><tr><th scope="col">キー</th><th scope="col">操作</th></tr></thead><tbody><tr><th scope="row">矢印キー</th><td>上下左右</td></tr><tr><th scope="row">Q / E</th><td>左上 / 右上</td></tr><tr><th scope="row">Z / C</th><td>左下 / 右下</td></tr><tr><th scope="row">J / K</th><td>選択 / 確定</td></tr><tr><th scope="row">Esc</th><td>経路取消</td></tr><tr><th scope="row">Ctrl+Z / Ctrl+Y</th><td>元に戻す / やり直す</td></tr></tbody></table><p>Undo／Redoは確定した経路1回単位。未確定の経路は履歴に追加せず、履歴移動時に取り消す。経路だけの取消は盤面外タップ／クリックまたはEsc。</p></div>
+<div class="help-dialog-body">
+<h3>スマートフォン（タッチ操作）</h3>
+<table class="help-table"><thead><tr><th scope="col">ジェスチャー・ボタン</th><th scope="col">操作</th></tr></thead><tbody><tr><th scope="row"><span class="help-gesture" aria-hidden="true">↔</span>ドラッグ</th><td>経路を作る・延長</td></tr><tr><th scope="row"><span class="help-gesture" aria-hidden="true">●</span>隣接マスをタップ</th><td>隣接マスと交換</td></tr><tr><th scope="row"><span class="help-gesture" aria-hidden="true">◉</span>長押し（終点）</th><td>約0.5秒押して離すと確定</td></tr><tr><th scope="row"><span class="help-gesture" aria-hidden="true">●</span>盤面外タップ</th><td>経路を取消</td></tr><tr><th scope="row">↶ / ↷</th><td>元に戻す / やり直す</td></tr></tbody></table>
+<p class="help-note">最初のマスを選び、指を離しても確定しません。盤面外のゲーム情報・余白をタップすると取消。</p>
+<h3>PC</h3>
+<h4>マウス</h4>
+<table class="help-table"><thead><tr><th scope="col">マウス操作</th><th scope="col">操作</th></tr></thead><tbody><tr><th scope="row">ドラッグ / 隣接マスをクリック</th><td>経路を作る・延長</td></tr><tr><th scope="row">終点を約0.5秒長押しして離す</th><td>経路を確定</td></tr><tr><th scope="row">盤面外クリック</th><td>経路を取消</td></tr></tbody></table>
+<h4>キーボード</h4>
+<table class="help-table"><thead><tr><th scope="col">キー</th><th scope="col">操作</th></tr></thead><tbody><tr><th scope="row"><kbd>←</kbd>/<kbd>↑</kbd>/<kbd>↓</kbd>/<kbd>→</kbd></th><td>上下左右に移動</td></tr><tr><th scope="row"><kbd>Q</kbd> / <kbd>E</kbd></th><td>左上 / 右上</td></tr><tr><th scope="row"><kbd>Z</kbd> / <kbd>C</kbd></th><td>左下 / 右下</td></tr><tr><th scope="row"><kbd>J</kbd></th><td>開始マスを選択</td></tr><tr><th scope="row"><kbd>K</kbd></th><td>経路を確定</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>経路を取消</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd> / <kbd>Ctrl</kbd> + <kbd>Y</kbd></th><td>元に戻す / やり直す（Macは⌘）</td></tr></tbody></table>
+<p class="help-note">Undo／Redoは確定した経路1回単位。未確定経路は履歴に追加せず、履歴移動時に取り消す。</p>
+</div>
 </dialog>
 
 </main>

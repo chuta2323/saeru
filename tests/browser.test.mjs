@@ -215,6 +215,13 @@ async function helpDialogs(page,touch) {
     assert.equal(await page.locator('dialog[open]').count(),1);
     assert.ok(await dialog.evaluate(element=>element.matches(':modal')));
     assert.ok(await dialog.locator('ul,ol,table').count()>0,'Structured help content');
+    if (index===0) {
+      assert.ok(await dialog.locator('.help-grid').count()>0,'Visual gameplay example');
+    } else {
+      assert.deepEqual(await dialog.locator('h3').allTextContents(),['スマートフォン（タッチ操作）','PC']);
+      assert.ok(await dialog.locator('kbd').count()>0,'Visible keyboard keycaps');
+    }
+    assert.ok(await dialog.evaluate(element=>element.scrollWidth<=element.clientWidth+1),'Help must not scroll horizontally');
     if (touch) {
       assert.ok(['manipulation','pan-x pan-y pinch-zoom'].includes(await dialog.evaluate(element=>getComputedStyle(element).touchAction)),'Help must suppress double-tap zoom and retain native scrolling');
       assert.ok(await dialog.evaluate(element=>element.getBoundingClientRect().height<=window.innerHeight),'Help must fit or scroll within the viewport');
